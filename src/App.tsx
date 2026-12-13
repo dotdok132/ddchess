@@ -1,0 +1,513 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Square } from 'chess.js';
+import { ChessBoard } from './components/ChessBoard';
+import { EvalBar } from './components/EvalBar';
+import { GameControls } from './components/GameControls';
+import { GameReviewPanel } from './components/GameReviewPanel';
+import { HomeHub } from './components/HomeHub';
+import { MainMenu } from './components/MainMenu';
+import { MoveHistory } from './components/MoveHistory';
+import { NavSidebar, type AppTab } from './components/NavSidebar';
+import { PlayerBanner } from './components/PlayerBanner';
+import { PromotionDialog } from './components/PromotionDialog';
+import { PuzzleTrainer } from './components/PuzzleTrainer';
+import {
+  OFFLINE_PUZZLES,
+  loadPuzzleProgress,
+  type PuzzleProgress,
+} from './game/puzzles';
+import type { MoveRecord } from './game/types';
+import { useChessGame } from './game/useChessGame';
+import { analyzeGameWithStockfish } from './review/gameReviewRunner';
+import {
+  CLASSIFICATION_META,
+  type GameReviewReport,
+} from './review/reviewClassifier';
+
+function getInitialTab(): AppTab {
+  if (typeof window === 'undefined') return 'home';
+  const param = new URLSearchParams(window.location.search).get('tab');
+  if (
+    param === 'home' ||
+    param === 'bots' ||
+    param === 'play' ||
+    param === 'puzzles' ||
+    param === 'analysis'
+  ) {
+    return param;
+  }
+  return 'home';
+}
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>(() => getInitialTab());
+  const [hasActiveGame, setHasActiveGame] = useState<boolean>(false);
+  const [puzzleProgress, setPuzzleProgress] = useState<PuzzleProgress>(() =>
+    loadPuzzleProgress()
+  );
+
+  // Game Review state
+  const [reviewReport, setReviewReport] = useState<GameReviewReport | null>(
+    null
+  );
+  const [reviewStatus, setReviewStatus] = useState<
+    'idle' | 'running' | 'error'
+  >('idle');
+  const [reviewProgress, setReviewProgress] = useState<{
+    done: number;
+    total: number;
+  }>({ done: 0, total: 0 });
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const reviewAbortRef = useRef<AbortController | null>(null);
+  const reviewedMovesSigRef = useRef<string>('');
+
+  const game = useChessGame({
+    paused: activeTab !== 'play' && activeTab !== 'analysis',
+  });
+
+  const currentMovesSig = useMemo(
+    () => game.moves.map((m) => m.uci).join(' '),
+    [game.moves]
+  );
+
+  // Invalidate old review report if the moves list changes
+  useEffect(() => {
+    if (
+      reviewedMovesSigRef.current &&
+      reviewedMovesSigRef.current !== currentMovesSig
+    ) {
+      reviewAbortRef.current?.abort();
+      setReviewReport(null);
+      setReviewStatus('idle');
+      setReviewError(null);
+      reviewedMovesSigRef.current = '';
+    }
+  }, [currentMovesSig]);
+
+  useEffect(() => {
+    return () => {
+      reviewAbortRef.current?.abort();
+    };
+  }, []);
+
+  const cancelReview = useCallback(() => {
+    reviewAbortRef.current?.abort();
+    reviewAbortRef.current = null;
+    setReviewStatus('idle');
+  }, []);
+
+  const startReviewForMoves = useCallback(async (targetMoves: MoveRecord[]) => {
+    if (targetMoves.length === 0) return;
+    reviewAbortRef.current?.abort();
+    const controller = new AbortController();
+    reviewAbortRef.current = controller;
+
+    const sig = targetMoves.map((m) => m.uci).join(' ');
+    reviewedMovesSigRef.current = sig;
+
+    setReviewReport(null);
+    setReviewStatus('running');
+    setReviewError(null);
+    setReviewProgress({ done: 0, total: targetMoves.length + 1 });
+
+    try {
+      const report = await analyzeGameWithStockfish(
+        targetMoves,
+        (done, total) => {
+          if (!controller.signal.aborted) {
+            setReviewProgress({ done, total });
+          }
+        },
+        controller.signal
+      );
+
+      if (!controller.signal.aborted) {
+        setReviewReport(report);
+        setReviewStatus('idle');
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setReviewStatus('error');
+      setReviewError(
+        err instanceof Error ? err.message : 'Ошибка анализа партии'
+      );
+    }
+  }, []);
+
+  const dailyPuzzle = useMemo(() => {
+    const nextUnsolved = OFFLINE_PUZZLES.find(
+      (p) => !puzzleProgress.solvedIds.includes(p.id)
+    );
+    return nextUnsolved ?? OFFLINE_PUZZLES[0];
+  }, [puzzleProgress.solvedIds]);
+
+  const botColor = game.playerColor === 'w' ? 'b' : 'w';
+
+  const getPlayerBannerProps = (color: 'w' | 'b') => {
+    const capturedPieces =
+      color === 'w'
+        ? game.capturedSummary.capturedByWhite
+        : game.capturedSummary.capturedByBlack;
+    const rawDiff = game.capturedSummary.materialDiff;
+    const materialAdvantage = color === 'w' ? rawDiff : -rawDiff;
+
+    if (game.gameMode === 'bot') {
+      const isBot = color === botColor;
+      return {
+        name: isBot ? game.activeBot.name : 'Вы',
+        color,
+        isBot,
+        avatar: isBot ? game.activeBot.avatar : undefined,
+        elo: isBot ? game.activeBot.elo : undefined,
+        isTurn:
+          game.displayStatus.status === 'playing' &&
+          game.displayStatus.turn === color,
+        isThinking: isBot && game.botThinking && !game.isViewingHistory,
+        capturedPieces,
+        materialAdvantage,
+      };
+    }
+
+    return {
+      name: color === 'w' ? 'Белые' : 'Чёрные',
+      color,
+      isBot: false,
+      isTurn:
+        game.displayStatus.status === 'playing' &&
+        game.displayStatus.turn === color,
+      isThinking: false,
+      capturedPieces,
+      materialAdvantage,
+    };
+  };
+
+  const topColor = game.orientation === 'w' ? 'b' : 'w';
+  const bottomColor = game.orientation;
+
+  const isBoardView = activeTab === 'play' || activeTab === 'analysis';
+  const controllableColor =
+    game.gameMode === 'bot' ? game.playerColor : 'both';
+
+  // Review overlays (badges in scoresheet + badge & best-move arrow on board)
+  const reviewMoveBadges = useMemo(() => {
+    if (activeTab !== 'analysis' || !reviewReport) return undefined;
+    const map = new Map<number, { symbol: string; color: string }>();
+    for (const m of reviewReport.moves) {
+      const meta = CLASSIFICATION_META[m.classification];
+      map.set(m.ply, { symbol: meta.symbol, color: meta.color });
+    }
+    return map;
+  }, [activeTab, reviewReport]);
+
+  const activeReviewedMove = useMemo(() => {
+    if (activeTab !== 'analysis' || !reviewReport || game.viewIndex === 0) {
+      return null;
+    }
+    return reviewReport.moves[game.viewIndex - 1] ?? null;
+  }, [activeTab, reviewReport, game.viewIndex]);
+
+  const boardMoveBadge = useMemo(() => {
+    if (!activeReviewedMove) return null;
+    const meta = CLASSIFICATION_META[activeReviewedMove.classification];
+    return {
+      square: activeReviewedMove.to,
+      symbol: meta.symbol,
+      color: meta.color,
+      title: meta.label,
+    };
+  }, [activeReviewedMove]);
+
+  const bestMoveArrow = useMemo(() => {
+    if (
+      !activeReviewedMove ||
+      !activeReviewedMove.isKeyMoment ||
+      !activeReviewedMove.bestMoveUci ||
+      activeReviewedMove.bestMoveUci.length < 4
+    ) {
+      return null;
+    }
+    return {
+      from: activeReviewedMove.bestMoveUci.slice(0, 2) as Square,
+      to: activeReviewedMove.bestMoveUci.slice(2, 4) as Square,
+    };
+  }, [activeReviewedMove]);
+
+  const handleSelectTab = (tab: AppTab) => {
+    if (tab === 'analysis' && game.gameMode !== 'analysis') {
+      if (hasActiveGame && game.moves.length > 0) {
+        game.openAnalysis(game.moves, game.orientation);
+      } else {
+        game.openAnalysis([], 'w');
+      }
+    } else if (tab === 'play' && game.gameMode === 'analysis') {
+      game.startNewGame({
+        bot: game.selectedBot,
+        side: game.sideChoice,
+      });
+      setHasActiveGame(true);
+    }
+    setActiveTab(tab);
+  };
+
+  const handleOpenGameReview = () => {
+    const movesCopy = [...game.moves];
+    const orient = game.orientation;
+    game.openAnalysis(movesCopy, orient);
+    setActiveTab('analysis');
+    void startReviewForMoves(movesCopy);
+  };
+
+  return (
+    <div className="app-frame">
+      <NavSidebar
+        activeTab={activeTab}
+        hasActiveGame={hasActiveGame}
+        engineReady={game.engineReady}
+        engineError={game.engineError}
+        onSelectTab={handleSelectTab}
+      />
+
+      <div className="app-main">
+        {activeTab === 'home' && (
+          <HomeHub
+            selectedBot={game.selectedBot}
+            sideChoice={game.sideChoice}
+            hasActiveGame={hasActiveGame}
+            activeBot={game.activeBot}
+            activeFen={game.displayFen}
+            activeMovesCount={game.moves.length}
+            activePlayerColor={game.playerColor}
+            activeStatus={game.liveStatus}
+            dailyPuzzle={dailyPuzzle}
+            puzzleProgress={puzzleProgress}
+            totalPuzzles={OFFLINE_PUZZLES.length}
+            savedGames={game.savedGames}
+            onChangeSideChoice={game.setSideChoice}
+            onQuickPlayBot={(bot) => {
+              game.startNewGame({ bot, side: game.sideChoice });
+              setHasActiveGame(true);
+              setActiveTab('play');
+            }}
+            onResumeGame={() => {
+              if (game.gameMode === 'analysis') {
+                game.startNewGame({
+                  bot: game.selectedBot,
+                  side: game.sideChoice,
+                });
+              }
+              setActiveTab('play');
+            }}
+            onStartLocal2P={() => {
+              game.startLocalTwoPlayer();
+              setHasActiveGame(true);
+              setActiveTab('play');
+            }}
+            onOpenBots={() => setActiveTab('bots')}
+            onOpenPuzzles={() => setActiveTab('puzzles')}
+            onOpenAnalysis={(movesToLoad, orient) => {
+              game.openAnalysis(movesToLoad, orient);
+              setActiveTab('analysis');
+              if (movesToLoad && movesToLoad.length > 0) {
+                void startReviewForMoves(movesToLoad);
+              }
+            }}
+          />
+        )}
+
+        {activeTab === 'bots' && (
+          <MainMenu
+            selectedBotId={game.selectedBotId}
+            customElo={game.customElo}
+            selectedBot={game.selectedBot}
+            sideChoice={game.sideChoice}
+            engineReady={game.engineReady}
+            engineError={game.engineError}
+            canResume={hasActiveGame}
+            previewFen={hasActiveGame ? game.displayFen : undefined}
+            activeBot={game.activeBot}
+            activeMovesCount={game.moves.length}
+            activePlayerColor={game.playerColor}
+            activeStatus={game.liveStatus}
+            onSelectBotId={game.setSelectedBotId}
+            onChangeCustomElo={game.setCustomElo}
+            onChangeSideChoice={game.setSideChoice}
+            onStartGame={() => {
+              game.startNewGame({
+                bot: game.selectedBot,
+                side: game.sideChoice,
+              });
+              setHasActiveGame(true);
+              setActiveTab('play');
+            }}
+            onResumeGame={() => setActiveTab('play')}
+          />
+        )}
+
+        {activeTab === 'puzzles' && (
+          <PuzzleTrainer
+            progress={puzzleProgress}
+            onProgressChange={setPuzzleProgress}
+          />
+        )}
+
+        {isBoardView && (
+          <div className="play-workspace">
+            <main className="workspace-grid">
+              <div className="board-column">
+                <div className="board-stage">
+                  <EvalBar
+                    evalScore={game.evalScore}
+                    orientation={game.orientation}
+                  />
+
+                  <div className="board-stack">
+                    <PlayerBanner {...getPlayerBannerProps(topColor)} />
+
+                    <ChessBoard
+                      fen={game.displayFen}
+                      viewIndex={game.viewIndex}
+                      orientation={game.orientation}
+                      controllableColor={controllableColor}
+                      canInteract={game.canHumanInteract}
+                      isViewingHistory={game.isViewingHistory}
+                      lastMove={game.lastDisplayedMove}
+                      kingSquareInCheck={game.displayStatus.kingSquareInCheck}
+                      moveBadge={boardMoveBadge}
+                      bestMoveArrow={bestMoveArrow}
+                      onMove={game.makeHumanMove}
+                      onJumpToLive={game.goToEnd}
+                    />
+
+                    <PlayerBanner {...getPlayerBannerProps(bottomColor)} />
+                  </div>
+                </div>
+
+                {game.liveStatus.status !== 'playing' && (
+                  <div
+                    className="game-status-banner"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className="game-status-text">
+                      {game.liveStatus.label}
+                    </span>
+                    <div className="game-status-actions">
+                      {game.gameMode !== 'analysis' && game.moves.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-xs"
+                          onClick={handleOpenGameReview}
+                        >
+                          Гейм ревью
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        onClick={() =>
+                          game.gameMode === 'local-2p'
+                            ? game.startLocalTwoPlayer()
+                            : game.gameMode === 'analysis'
+                              ? game.openAnalysis([], game.orientation)
+                              : game.startNewGame()
+                        }
+                      >
+                        {game.gameMode === 'analysis' ? 'Очистить' : 'Реванш'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mobile-quick-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={game.undoMove}
+                    disabled={game.moves.length === 0}
+                  >
+                    Отменить
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={game.flipBoard}
+                  >
+                    Перевернуть
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() =>
+                      game.gameMode === 'local-2p'
+                        ? game.startLocalTwoPlayer()
+                        : game.gameMode === 'analysis'
+                          ? game.openAnalysis([], game.orientation)
+                          : game.startNewGame()
+                    }
+                  >
+                    {game.gameMode === 'analysis' ? 'Очистить' : 'Реванш'}
+                  </button>
+                </div>
+              </div>
+
+              <aside className="sidebar-column">
+                {activeTab === 'analysis' && (
+                  <GameReviewPanel
+                    status={reviewStatus}
+                    progress={reviewProgress}
+                    error={reviewError}
+                    report={reviewReport}
+                    movesCount={game.moves.length}
+                    viewIndex={game.viewIndex}
+                    onStartReview={() => startReviewForMoves(game.moves)}
+                    onCancelReview={cancelReview}
+                    onSelectPly={game.goToPly}
+                  />
+                )}
+
+                <div className="desktop-controls-wrap">
+                  <GameControls
+                    gameMode={game.gameMode}
+                    activeBot={game.activeBot}
+                    bestLine={game.bestLine}
+                    canUndo={game.moves.length > 0}
+                    onUndo={game.undoMove}
+                    onFlipBoard={game.flipBoard}
+                    onRematch={() =>
+                      game.gameMode === 'local-2p'
+                        ? game.startLocalTwoPlayer()
+                        : game.gameMode === 'analysis'
+                          ? game.openAnalysis([], game.orientation)
+                          : game.startNewGame()
+                    }
+                    onChangeOpponent={() => setActiveTab('bots')}
+                  />
+                </div>
+
+                <MoveHistory
+                  moves={game.moves}
+                  viewIndex={game.viewIndex}
+                  pgn={game.pgn}
+                  moveBadges={reviewMoveBadges}
+                  onSelectPly={game.goToPly}
+                  onStepBack={game.stepBack}
+                  onStepForward={game.stepForward}
+                  onGoToStart={game.goToStart}
+                  onGoToEnd={game.goToEnd}
+                />
+              </aside>
+            </main>
+          </div>
+        )}
+      </div>
+
+      <PromotionDialog
+        request={game.pendingPromotion}
+        onSelect={game.completePromotion}
+        onCancel={game.cancelPromotion}
+      />
+    </div>
+  );
+}
+
+export default App;

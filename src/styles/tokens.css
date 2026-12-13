@@ -1,0 +1,44 @@
+:root {
+  --bg-app: #161412;
+  --bg-surface: #1e1b18;
+  --bg-surface-elevated: #26221e;
+  --bg-surface-hover: #302b26;
+  --border-subtle: #2e2924;
+  --border-strong: #463e35;
+
+  --text-primary: #ede8de;
+  --text-secondary: #a79e90;
+  --text-muted: #70685c;
+
+  --accent: #c88d3d;
+  --accent-hover: #d89d4e;
+  --accent-soft: rgba(200, 141, 61, 0.16);
+  --status-ready: #739954;
+  --status-error: #c9584f;
+
+  /* Walnut & parchment board */
+  --sq-light: #e8dcc4;
+  --sq-dark: #8c6244;
+  --sq-light-coord: #7d5538;
+  --sq-dark-coord: #e8dcc4;
+  --sq-last-move: rgba(218, 168, 62, 0.44);
+  --sq-selected: rgba(200, 141, 61, 0.56);
+  --sq-legal-dot: rgba(24, 18, 14, 0.28);
+  --sq-check: radial-gradient(
+    circle,
+    rgba(209, 58, 48, 0.92) 0%,
+    rgba(209, 58, 48, 0.44) 54%,
+    transparent 76%
+  );
+
+  --eval-white: #ede6d6;
+  --eval-black: #292420;
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}

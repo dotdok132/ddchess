@@ -1,0 +1,220 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MoveRecord } from '../game/types';
+
+interface MoveHistoryProps {
+  moves: MoveRecord[];
+  viewIndex: number;
+  pgn: string;
+  moveBadges?: Map<number, { symbol: string; color: string }>;
+  onSelectPly: (index: number) => void;
+  onStepBack: () => void;
+  onStepForward: () => void;
+  onGoToStart: () => void;
+  onGoToEnd: () => void;
+}
+
+interface MovePair {
+  moveNumber: number;
+  white?: MoveRecord;
+  black?: MoveRecord;
+}
+
+export function MoveHistory({
+  moves,
+  viewIndex,
+  pgn,
+  moveBadges,
+  onSelectPly,
+  onStepBack,
+  onStepForward,
+  onGoToStart,
+  onGoToEnd,
+}: MoveHistoryProps) {
+  const [copied, setCopied] = useState(false);
+  const activePlyRef = useRef<HTMLButtonElement | null>(null);
+
+  const pairs = useMemo<MovePair[]>(() => {
+    const result: MovePair[] = [];
+    for (let i = 0; i < moves.length; i += 2) {
+      result.push({
+        moveNumber: Math.floor(i / 2) + 1,
+        white: moves[i],
+        black: moves[i + 1],
+      });
+    }
+    return result;
+  }, [moves]);
+
+  // Keep currently viewed ply scrolled into view
+  useEffect(() => {
+    activePlyRef.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: 'smooth',
+    });
+  }, [viewIndex]);
+
+  // Keyboard navigation (skip if focus is inside form controls or dialog)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        onStepBack();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        onStepForward();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        onGoToStart();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        onGoToEnd();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onStepBack, onStepForward, onGoToStart, onGoToEnd]);
+
+  const handleCopyPgn = async () => {
+    try {
+      await navigator.clipboard.writeText(pgn);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Fallback ignored if clipboard permission unavailable
+    }
+  };
+
+  return (
+    <section className="panel history-panel" aria-label="История ходов (PGN)">
+      <header className="panel-header">
+        <h2 className="panel-title">Запись партии</h2>
+        <button
+          type="button"
+          className="btn btn-secondary btn-xs"
+          onClick={handleCopyPgn}
+          disabled={moves.length === 0}
+        >
+          {copied ? 'Скопировано' : 'PGN'}
+        </button>
+      </header>
+
+      <div className="playback-bar" role="toolbar" aria-label="Навигация по ходам">
+        <button
+          type="button"
+          className="btn btn-icon"
+          onClick={onGoToStart}
+          disabled={viewIndex === 0}
+          aria-label="В начало партии"
+          title="В начало (Home)"
+        >
+          |&lt;
+        </button>
+        <button
+          type="button"
+          className="btn btn-icon"
+          onClick={onStepBack}
+          disabled={viewIndex === 0}
+          aria-label="Предыдущий ход"
+          title="Назад (←)"
+        >
+          &lt;
+        </button>
+        <span className="ply-counter">
+          {viewIndex} / {moves.length}
+        </span>
+        <button
+          type="button"
+          className="btn btn-icon"
+          onClick={onStepForward}
+          disabled={viewIndex === moves.length}
+          aria-label="Следующий ход"
+          title="Вперёд (→)"
+        >
+          &gt;
+        </button>
+        <button
+          type="button"
+          className="btn btn-icon"
+          onClick={onGoToEnd}
+          disabled={viewIndex === moves.length}
+          aria-label="К последнему ходу"
+          title="В конец (End)"
+        >
+          &gt;|
+        </button>
+      </div>
+
+      <div className="moves-scroll">
+        {pairs.length === 0 ? (
+          <p className="moves-empty">1. …</p>
+        ) : (
+          <div className="moves-table">
+            {pairs.map((pair) => (
+              <div key={pair.moveNumber} className="move-row">
+                <span className="move-number">{pair.moveNumber}.</span>
+                {pair.white && (() => {
+                  const badge = moveBadges?.get(pair.white.ply);
+                  return (
+                    <button
+                      ref={viewIndex === pair.white.ply ? activePlyRef : undefined}
+                      type="button"
+                      className={`move-cell ${
+                        viewIndex === pair.white.ply ? 'is-active' : ''
+                      }`}
+                      onClick={() => onSelectPly(pair.white!.ply)}
+                    >
+                      <span>{pair.white.san}</span>
+                      {badge && (
+                        <span
+                          className="move-cell-badge"
+                          style={{ color: badge.color }}
+                        >
+                          {badge.symbol}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })()}
+                {pair.black ? (() => {
+                  const badge = moveBadges?.get(pair.black.ply);
+                  return (
+                    <button
+                      ref={viewIndex === pair.black.ply ? activePlyRef : undefined}
+                      type="button"
+                      className={`move-cell ${
+                        viewIndex === pair.black.ply ? 'is-active' : ''
+                      }`}
+                      onClick={() => onSelectPly(pair.black!.ply)}
+                    >
+                      <span>{pair.black.san}</span>
+                      {badge && (
+                        <span
+                          className="move-cell-badge"
+                          style={{ color: badge.color }}
+                        >
+                          {badge.symbol}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })() : (
+                  <span className="move-cell-placeholder" />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

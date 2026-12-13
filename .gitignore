@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+
+# Android / Capacitor native build artifacts
+android/app/build/
+android/.gradle/
+android/local.properties
+*.apk
+
+# Logs & caches
+*.log
+.DS_Store
+.eslintcache
