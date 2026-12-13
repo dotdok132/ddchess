@@ -120,9 +120,47 @@ button:disabled {
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
-  max-inline-size: min(82dvh, 720px);
+  max-inline-size: min(76dvh, 690px);
   inline-size: 100%;
   margin-inline: auto;
+}
+
+.board-playback-bar {
+  display: grid;
+  grid-template-columns: auto minmax(56px, 1fr) auto minmax(56px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  max-inline-size: min(76dvh, 690px);
+  inline-size: 100%;
+  margin-inline: auto;
+}
+
+.board-nav-btn,
+.board-nav-step {
+  min-block-size: 38px;
+  display: grid;
+  place-items: center;
+}
+
+.board-nav-step {
+  font-size: 0.95rem;
+}
+
+.board-ply-counter {
+  min-inline-size: 56px;
+}
+
+.analysis-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-inline-size: min(76dvh, 690px);
+  inline-size: 100%;
+  margin-inline: auto;
+}
+
+.mobile-coach-strip {
+  display: none;
 }
 
 .board-stack {
@@ -2258,15 +2296,16 @@ dialog::backdrop {
   }
 
   .app-main {
-    padding-block: max(12px, env(safe-area-inset-top)) 16px;
-    padding-inline: max(12px, env(safe-area-inset-left))
-      max(12px, env(safe-area-inset-right));
+    padding-block: max(8px, env(safe-area-inset-top)) 12px;
+    padding-inline: max(10px, env(safe-area-inset-left))
+      max(10px, env(safe-area-inset-right));
   }
 
   .workspace-grid,
   .puzzle-workspace,
   .bots-workspace {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
 
   .bots-board-stage {
@@ -2286,6 +2325,56 @@ dialog::backdrop {
     display: none;
   }
 
+  .board-column {
+    gap: 6px;
+  }
+
+  .mobile-coach-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  .mobile-coach-running {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mobile-coach-verdict {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mobile-coach-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.8rem;
+  }
+
+  .mobile-coach-title {
+    font-weight: 700;
+    color: var(--text-primary);
+    flex: 1;
+    min-inline-size: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-coach-text {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.32;
+    color: var(--text-secondary);
+  }
+
   .mobile-quick-actions {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -2293,17 +2382,39 @@ dialog::backdrop {
   }
 
   .board-stage {
-    grid-template-columns: 22px minmax(0, 1fr);
+    grid-template-columns: 20px minmax(0, 1fr);
     gap: 6px;
+    max-inline-size: min(100%, 54dvh);
+  }
+
+  .board-column.has-coach-strip .board-stage {
+    max-inline-size: min(100%, 48dvh);
+  }
+
+  .board-playback-bar {
     max-inline-size: 100%;
   }
 
+  .board-nav-btn,
+  .board-nav-step {
+    min-block-size: 40px;
+  }
+
+  .analysis-quick-actions {
+    max-inline-size: 100%;
+  }
+
+  .player-banner {
+    padding: 4px 8px;
+    min-block-size: 32px;
+  }
+
   .eval-bar {
-    padding-block: 38px;
+    padding-block: 34px;
   }
 
   .eval-bar-label {
-    font-size: 0.56rem;
+    font-size: 0.54rem;
   }
 
   .moves-scroll {

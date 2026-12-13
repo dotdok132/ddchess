@@ -11,6 +11,7 @@ import { NavSidebar, type AppTab } from './components/NavSidebar';
 import { PlayerBanner } from './components/PlayerBanner';
 import { PromotionDialog } from './components/PromotionDialog';
 import { PuzzleTrainer } from './components/PuzzleTrainer';
+import { formatEvalText } from './game/chessHelpers';
 import {
   OFFLINE_PUZZLES,
   loadPuzzleProgress,
@@ -350,155 +351,362 @@ export function App() {
           />
         )}
 
-        {isBoardView && (
-          <div className="play-workspace">
-            <main className="workspace-grid">
-              <div className="board-column">
-                <div className="board-stage">
-                  <EvalBar
-                    evalScore={game.evalScore}
-                    orientation={game.orientation}
-                  />
+        {isBoardView && (() => {
+          const keyMoments = reviewReport
+            ? reviewReport.moves.filter((m) => m.isKeyMoment)
+            : [];
+          const handleNextKeyMoment = () => {
+            if (keyMoments.length === 0) return;
+            const next =
+              keyMoments.find((m) => m.ply > game.viewIndex) ?? keyMoments[0];
+            game.goToPly(next.ply);
+          };
+          const activeMeta = activeReviewedMove
+            ? CLASSIFICATION_META[activeReviewedMove.classification]
+            : null;
+          const activeMoveNumber = activeReviewedMove
+            ? Math.ceil(activeReviewedMove.ply / 2)
+            : 0;
+          const hasMobileCoachStrip =
+            activeTab === 'analysis' &&
+            (reviewStatus === 'running' ||
+              reviewReport !== null ||
+              game.moves.length > 0);
 
-                  <div className="board-stack">
-                    <PlayerBanner {...getPlayerBannerProps(topColor)} />
+          return (
+            <div className="play-workspace">
+              <main className="workspace-grid">
+                <div
+                  className={`board-column ${
+                    hasMobileCoachStrip ? 'has-coach-strip' : ''
+                  }`}
+                >
+                  {hasMobileCoachStrip && (
+                    <div className="mobile-coach-strip">
+                      {reviewStatus === 'running' && (
+                        <div className="mobile-coach-running">
+                          <div className="mobile-coach-top">
+                            <span>
+                              Гейм Ревью: {reviewProgress.done} /{' '}
+                              {reviewProgress.total}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={cancelReview}
+                            >
+                              Отмена
+                            </button>
+                          </div>
+                          <div className="review-progress-track">
+                            <div
+                              className="review-progress-fill"
+                              style={{
+                                inlineSize: `${
+                                  reviewProgress.total > 0
+                                    ? Math.round(
+                                        (reviewProgress.done /
+                                          reviewProgress.total) *
+                                          100
+                                      )
+                                    : 0
+                                }%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
 
-                    <ChessBoard
-                      fen={game.displayFen}
-                      viewIndex={game.viewIndex}
+                      {reviewStatus !== 'running' &&
+                        reviewReport &&
+                        activeReviewedMove &&
+                        activeMeta && (
+                          <div className="mobile-coach-verdict">
+                            <div className="mobile-coach-top">
+                              <span
+                                className="verdict-badge"
+                                style={{ backgroundColor: activeMeta.color }}
+                              >
+                                {activeMeta.symbol}
+                              </span>
+                              <span className="mobile-coach-title">
+                                {activeMoveNumber}
+                                {activeReviewedMove.color === 'w'
+                                  ? '. '
+                                  : '... '}
+                                {activeReviewedMove.san} · {activeMeta.label}
+                              </span>
+                              <span className="verdict-eval">
+                                {formatEvalText(activeReviewedMove.evalBefore)}{' '}
+                                →{' '}
+                                {formatEvalText(activeReviewedMove.evalAfter)}
+                              </span>
+                              {keyMoments.length > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-xs"
+                                  onClick={handleNextKeyMoment}
+                                >
+                                  Ключ →
+                                </button>
+                              )}
+                            </div>
+                            <p className="mobile-coach-text">
+                              {activeReviewedMove.explanation}
+                            </p>
+                          </div>
+                        )}
+
+                      {reviewStatus !== 'running' &&
+                        reviewReport &&
+                        !activeReviewedMove && (
+                          <div className="mobile-coach-top">
+                            <span className="mobile-coach-title">
+                              Белые {reviewReport.white.accuracy.toFixed(0)}% ·
+                              Чёрные {reviewReport.black.accuracy.toFixed(0)}%
+                            </span>
+                            {keyMoments.length > 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={handleNextKeyMoment}
+                              >
+                                Ключевой ({keyMoments.length}) →
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                      {reviewStatus !== 'running' &&
+                        !reviewReport &&
+                        game.moves.length > 0 && (
+                          <div className="mobile-coach-top">
+                            <span className="mobile-coach-title">
+                              {game.bestLine.length > 0
+                                ? `Линия: ${game.bestLine.slice(0, 4).join(' ')}`
+                                : 'Готово к разбору'}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-xs"
+                              onClick={() => startReviewForMoves(game.moves)}
+                            >
+                              Гейм Ревью
+                            </button>
+                          </div>
+                        )}
+                    </div>
+                  )}
+
+                  <div className="board-stage">
+                    <EvalBar
+                      evalScore={game.evalScore}
                       orientation={game.orientation}
-                      controllableColor={controllableColor}
-                      canInteract={game.canHumanInteract}
-                      isViewingHistory={game.isViewingHistory}
-                      lastMove={game.lastDisplayedMove}
-                      kingSquareInCheck={game.displayStatus.kingSquareInCheck}
-                      moveBadge={boardMoveBadge}
-                      bestMoveArrow={bestMoveArrow}
-                      onMove={game.makeHumanMove}
-                      onJumpToLive={game.goToEnd}
                     />
 
-                    <PlayerBanner {...getPlayerBannerProps(bottomColor)} />
-                  </div>
-                </div>
+                    <div className="board-stack">
+                      <PlayerBanner {...getPlayerBannerProps(topColor)} />
 
-                {game.liveStatus.status !== 'playing' && (
-                  <div
-                    className="game-status-banner"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <span className="game-status-text">
-                      {game.liveStatus.label}
-                    </span>
-                    <div className="game-status-actions">
-                      {game.gameMode !== 'analysis' && game.moves.length > 0 && (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-xs"
-                          onClick={handleOpenGameReview}
-                        >
-                          Гейм ревью
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-xs"
-                        onClick={() =>
-                          game.gameMode === 'local-2p'
-                            ? game.startLocalTwoPlayer()
-                            : game.gameMode === 'analysis'
-                              ? game.openAnalysis([], game.orientation)
-                              : game.startNewGame()
-                        }
-                      >
-                        {game.gameMode === 'analysis' ? 'Очистить' : 'Реванш'}
-                      </button>
+                      <ChessBoard
+                        fen={game.displayFen}
+                        viewIndex={game.viewIndex}
+                        orientation={game.orientation}
+                        controllableColor={controllableColor}
+                        canInteract={game.canHumanInteract}
+                        isViewingHistory={game.isViewingHistory}
+                        lastMove={game.lastDisplayedMove}
+                        kingSquareInCheck={game.displayStatus.kingSquareInCheck}
+                        moveBadge={boardMoveBadge}
+                        bestMoveArrow={bestMoveArrow}
+                        onMove={game.makeHumanMove}
+                        onJumpToLive={game.goToEnd}
+                      />
+
+                      <PlayerBanner {...getPlayerBannerProps(bottomColor)} />
                     </div>
                   </div>
-                )}
 
-                <div className="mobile-quick-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={game.undoMove}
-                    disabled={game.moves.length === 0}
+                  <div
+                    className="board-playback-bar"
+                    role="toolbar"
+                    aria-label="Перемотка ходов"
                   >
-                    Отменить
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={game.flipBoard}
-                  >
-                    Перевернуть
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() =>
-                      game.gameMode === 'local-2p'
-                        ? game.startLocalTwoPlayer()
-                        : game.gameMode === 'analysis'
-                          ? game.openAnalysis([], game.orientation)
-                          : game.startNewGame()
+                    <button
+                      type="button"
+                      className="btn btn-icon board-nav-btn"
+                      onClick={game.goToStart}
+                      disabled={game.viewIndex === 0}
+                      aria-label="В начало партии"
+                      title="В начало (Home)"
+                    >
+                      |&lt;
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-icon board-nav-step"
+                      onClick={game.stepBack}
+                      disabled={game.viewIndex === 0}
+                      aria-label="Предыдущий ход"
+                      title="Назад (←)"
+                    >
+                      &lt;
+                    </button>
+                    <span className="ply-counter board-ply-counter">
+                      {game.viewIndex} / {game.moves.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-icon board-nav-step"
+                      onClick={game.stepForward}
+                      disabled={game.viewIndex === game.moves.length}
+                      aria-label="Следующий ход"
+                      title="Вперёд (→)"
+                    >
+                      &gt;
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-icon board-nav-btn"
+                      onClick={game.goToEnd}
+                      disabled={game.viewIndex === game.moves.length}
+                      aria-label="К последнему ходу"
+                      title="В конец (End)"
+                    >
+                      &gt;|
+                    </button>
+                  </div>
+
+                  {game.liveStatus.status !== 'playing' && (
+                    <div
+                      className="game-status-banner"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <span className="game-status-text">
+                        {game.liveStatus.label}
+                      </span>
+                      <div className="game-status-actions">
+                        {game.gameMode !== 'analysis' &&
+                          game.moves.length > 0 && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-xs"
+                              onClick={handleOpenGameReview}
+                            >
+                              Гейм ревью
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() =>
+                            game.gameMode === 'local-2p'
+                              ? game.startLocalTwoPlayer()
+                              : game.gameMode === 'analysis'
+                                ? game.openAnalysis([], game.orientation)
+                                : game.startNewGame()
+                          }
+                        >
+                          {game.gameMode === 'analysis' ? 'Очистить' : 'Реванш'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div
+                    className={
+                      activeTab === 'analysis'
+                        ? 'analysis-quick-actions'
+                        : 'mobile-quick-actions'
                     }
                   >
-                    {game.gameMode === 'analysis' ? 'Очистить' : 'Реванш'}
-                  </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={game.undoMove}
+                      disabled={game.moves.length === 0}
+                    >
+                      Отменить
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={game.flipBoard}
+                    >
+                      Перевернуть
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${
+                        activeTab === 'analysis'
+                          ? 'btn-secondary'
+                          : 'btn-primary'
+                      }`}
+                      onClick={() =>
+                        game.gameMode === 'local-2p'
+                          ? game.startLocalTwoPlayer()
+                          : game.gameMode === 'analysis'
+                            ? game.openAnalysis([], game.orientation)
+                            : game.startNewGame()
+                      }
+                    >
+                      {activeTab === 'analysis' ? 'Очистить' : 'Реванш'}
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <aside className="sidebar-column">
-                {activeTab === 'analysis' && (
-                  <GameReviewPanel
-                    status={reviewStatus}
-                    progress={reviewProgress}
-                    error={reviewError}
-                    report={reviewReport}
-                    movesCount={game.moves.length}
+                <aside className="sidebar-column">
+                  {activeTab === 'analysis' && (
+                    <GameReviewPanel
+                      status={reviewStatus}
+                      progress={reviewProgress}
+                      error={reviewError}
+                      report={reviewReport}
+                      bestLine={game.bestLine}
+                      movesCount={game.moves.length}
+                      viewIndex={game.viewIndex}
+                      onStartReview={() => startReviewForMoves(game.moves)}
+                      onCancelReview={cancelReview}
+                      onSelectPly={game.goToPly}
+                    />
+                  )}
+
+                  {activeTab === 'play' && (
+                    <div className="desktop-controls-wrap">
+                      <GameControls
+                        gameMode={game.gameMode}
+                        activeBot={game.activeBot}
+                        bestLine={game.bestLine}
+                        canUndo={game.moves.length > 0}
+                        onUndo={game.undoMove}
+                        onFlipBoard={game.flipBoard}
+                        onRematch={() =>
+                          game.gameMode === 'local-2p'
+                            ? game.startLocalTwoPlayer()
+                            : game.startNewGame()
+                        }
+                        onChangeOpponent={() => setActiveTab('bots')}
+                      />
+                    </div>
+                  )}
+
+                  <MoveHistory
+                    moves={game.moves}
                     viewIndex={game.viewIndex}
-                    onStartReview={() => startReviewForMoves(game.moves)}
-                    onCancelReview={cancelReview}
+                    pgn={game.pgn}
+                    hidePlaybackBar={true}
+                    moveBadges={reviewMoveBadges}
                     onSelectPly={game.goToPly}
+                    onStepBack={game.stepBack}
+                    onStepForward={game.stepForward}
+                    onGoToStart={game.goToStart}
+                    onGoToEnd={game.goToEnd}
                   />
-                )}
-
-                <div className="desktop-controls-wrap">
-                  <GameControls
-                    gameMode={game.gameMode}
-                    activeBot={game.activeBot}
-                    bestLine={game.bestLine}
-                    canUndo={game.moves.length > 0}
-                    onUndo={game.undoMove}
-                    onFlipBoard={game.flipBoard}
-                    onRematch={() =>
-                      game.gameMode === 'local-2p'
-                        ? game.startLocalTwoPlayer()
-                        : game.gameMode === 'analysis'
-                          ? game.openAnalysis([], game.orientation)
-                          : game.startNewGame()
-                    }
-                    onChangeOpponent={() => setActiveTab('bots')}
-                  />
-                </div>
-
-                <MoveHistory
-                  moves={game.moves}
-                  viewIndex={game.viewIndex}
-                  pgn={game.pgn}
-                  moveBadges={reviewMoveBadges}
-                  onSelectPly={game.goToPly}
-                  onStepBack={game.stepBack}
-                  onStepForward={game.stepForward}
-                  onGoToStart={game.goToStart}
-                  onGoToEnd={game.goToEnd}
-                />
-              </aside>
-            </main>
-          </div>
-        )}
+                </aside>
+              </main>
+            </div>
+          );
+        })()}
       </div>
 
       <PromotionDialog

@@ -5,6 +5,7 @@ interface MoveHistoryProps {
   moves: MoveRecord[];
   viewIndex: number;
   pgn: string;
+  hidePlaybackBar?: boolean;
   moveBadges?: Map<number, { symbol: string; color: string }>;
   onSelectPly: (index: number) => void;
   onStepBack: () => void;
@@ -23,6 +24,7 @@ export function MoveHistory({
   moves,
   viewIndex,
   pgn,
+  hidePlaybackBar = false,
   moveBadges,
   onSelectPly,
   onStepBack,
@@ -108,51 +110,53 @@ export function MoveHistory({
         </button>
       </header>
 
-      <div className="playback-bar" role="toolbar" aria-label="Навигация по ходам">
-        <button
-          type="button"
-          className="btn btn-icon"
-          onClick={onGoToStart}
-          disabled={viewIndex === 0}
-          aria-label="В начало партии"
-          title="В начало (Home)"
-        >
-          |&lt;
-        </button>
-        <button
-          type="button"
-          className="btn btn-icon"
-          onClick={onStepBack}
-          disabled={viewIndex === 0}
-          aria-label="Предыдущий ход"
-          title="Назад (←)"
-        >
-          &lt;
-        </button>
-        <span className="ply-counter">
-          {viewIndex} / {moves.length}
-        </span>
-        <button
-          type="button"
-          className="btn btn-icon"
-          onClick={onStepForward}
-          disabled={viewIndex === moves.length}
-          aria-label="Следующий ход"
-          title="Вперёд (→)"
-        >
-          &gt;
-        </button>
-        <button
-          type="button"
-          className="btn btn-icon"
-          onClick={onGoToEnd}
-          disabled={viewIndex === moves.length}
-          aria-label="К последнему ходу"
-          title="В конец (End)"
-        >
-          &gt;|
-        </button>
-      </div>
+      {!hidePlaybackBar && (
+        <div className="playback-bar" role="toolbar" aria-label="Навигация по ходам">
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onGoToStart}
+            disabled={viewIndex === 0}
+            aria-label="В начало партии"
+            title="В начало (Home)"
+          >
+            |&lt;
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onStepBack}
+            disabled={viewIndex === 0}
+            aria-label="Предыдущий ход"
+            title="Назад (←)"
+          >
+            &lt;
+          </button>
+          <span className="ply-counter">
+            {viewIndex} / {moves.length}
+          </span>
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onStepForward}
+            disabled={viewIndex === moves.length}
+            aria-label="Следующий ход"
+            title="Вперёд (→)"
+          >
+            &gt;
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onGoToEnd}
+            disabled={viewIndex === moves.length}
+            aria-label="К последнему ходу"
+            title="В конец (End)"
+          >
+            &gt;|
+          </button>
+        </div>
+      )}
 
       <div className="moves-scroll">
         {pairs.length === 0 ? (

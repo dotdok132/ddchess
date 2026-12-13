@@ -11,6 +11,7 @@ interface GameReviewPanelProps {
   progress: { done: number; total: number };
   error: string | null;
   report: GameReviewReport | null;
+  bestLine?: string[];
   movesCount: number;
   viewIndex: number;
   onStartReview: () => void;
@@ -62,6 +63,7 @@ export function GameReviewPanel({
   progress,
   error,
   report,
+  bestLine = [],
   movesCount,
   viewIndex,
   onStartReview,
@@ -144,8 +146,9 @@ export function GameReviewPanel({
           <h2 className="panel-title">Гейм Ревью</h2>
         </header>
         <p className="opponent-bio">
-          Оценка точности белых и чёрных, график преимущества, поиск ошибок,
-          зевков и лучших ходов.
+          {bestLine.length > 0
+            ? `Лучшая линия: ${bestLine.slice(0, 5).join(' ')}`
+            : 'Оценка точности белых и чёрных, график преимущества, поиск ошибок, зевков и пояснения тренера.'}
         </p>
         <button
           type="button"
