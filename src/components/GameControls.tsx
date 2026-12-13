@@ -1,28 +1,52 @@
 import type { BotProfile } from '../engine/bots';
+import {
+  getBotPersonality,
+  type BotBattleSpeed,
+} from '../engine/botPersonality';
 import type { GameMode } from '../game/useChessGame';
 import { BotAvatar } from './BotAvatar';
 
 interface GameControlsProps {
   gameMode: GameMode;
   activeBot: BotProfile;
+  whiteBot: BotProfile;
+  blackBot: BotProfile;
+  botBattlePaused: boolean;
+  botBattleSpeed: BotBattleSpeed;
   bestLine: string[];
   canUndo: boolean;
   onUndo: () => void;
+  onToggleBattlePause: () => void;
+  onCycleBattleSpeed: () => void;
   onFlipBoard: () => void;
   onRematch: () => void;
   onChangeOpponent: () => void;
 }
 
+function getSpeedLabel(speed: BotBattleSpeed): string {
+  if (speed === 'slow') return '0.5×';
+  if (speed === 'fast') return '2×';
+  return '1×';
+}
+
 export function GameControls({
   gameMode,
   activeBot,
+  whiteBot,
+  blackBot,
+  botBattlePaused,
+  botBattleSpeed,
   bestLine,
   canUndo,
   onUndo,
+  onToggleBattlePause,
+  onCycleBattleSpeed,
   onFlipBoard,
   onRematch,
   onChangeOpponent,
 }: GameControlsProps) {
+  const activeTraits = getBotPersonality(activeBot.id).traits;
+
   return (
     <section className="panel controls-panel" aria-label="Управление партией">
       {gameMode === 'bot' && (
@@ -36,6 +60,39 @@ export function GameControls({
               </span>
             </div>
             <p className="opponent-bio">{activeBot.bio}</p>
+            <div className="bot-trait-chips">
+              {activeTraits.map((trait) => (
+                <span key={trait} className="bot-trait-chip">
+                  {trait}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {gameMode === 'bot-vs-bot' && (
+        <div className="battle-controls-card">
+          <div className="battle-versus-row">
+            <div className="battle-versus-side">
+              <BotAvatar avatar={whiteBot.avatar} className="banner-bot-avatar" />
+              <div className="battle-versus-meta">
+                <span className="battle-versus-name">{whiteBot.name}</span>
+                <span className="battle-versus-sub">
+                  Белые · {whiteBot.elo}
+                </span>
+              </div>
+            </div>
+            <span className="battle-versus-vs">VS</span>
+            <div className="battle-versus-side">
+              <BotAvatar avatar={blackBot.avatar} className="banner-bot-avatar" />
+              <div className="battle-versus-meta">
+                <span className="battle-versus-name">{blackBot.name}</span>
+                <span className="battle-versus-sub">
+                  Чёрные · {blackBot.elo}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -62,21 +119,42 @@ export function GameControls({
 
       <div className="controls-actions">
         <div className="controls-secondary-row">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onUndo}
-            disabled={!canUndo}
-          >
-            Отменить ход
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onFlipBoard}
-          >
-            Перевернуть
-          </button>
+          {gameMode === 'bot-vs-bot' ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onToggleBattlePause}
+              >
+                {botBattlePaused ? 'Продолжить' : 'Пауза'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onCycleBattleSpeed}
+              >
+                Темп: {getSpeedLabel(botBattleSpeed)}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onUndo}
+                disabled={!canUndo}
+              >
+                Отменить ход
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onFlipBoard}
+              >
+                Перевернуть
+              </button>
+            </>
+          )}
         </div>
 
         <div className="controls-secondary-row">
@@ -92,7 +170,11 @@ export function GameControls({
             className="btn btn-secondary"
             onClick={onChangeOpponent}
           >
-            {gameMode === 'bot' ? 'Сменить бота' : 'Выбор бота'}
+            {gameMode === 'bot-vs-bot'
+              ? 'Настроить битву'
+              : gameMode === 'bot'
+                ? 'Сменить бота'
+                : 'Выбор бота'}
           </button>
         </div>
       </div>

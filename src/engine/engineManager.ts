@@ -1,5 +1,12 @@
 import { Chess } from 'chess.js';
-import { getBotSearchConfig, selectSuboptimalMove } from './eloConfig';
+import type { BotProfile } from './bots';
+import {
+  getBotPersonality,
+  pickPersonalityOpeningMove,
+  selectStyledBotMove,
+  type BotBattleSpeed,
+} from './botPersonality';
+import { getBotSearchConfig } from './eloConfig';
 import { UciEngineClient } from './uciClient';
 import { normalizeScoreToWhite, type EngineScore } from './uciParser';
 
@@ -71,7 +78,15 @@ export class ChessEngineManager {
     this.evalClient.stop();
   }
 
-  public async computeBotMove(fen: string, elo: number): Promise<string | null> {
+  public async computeBotMove(
+    fen: string,
+    botOrElo: BotProfile | number,
+    opts?: {
+      ply?: number;
+      lastMoveUci?: string | null;
+      speed?: BotBattleSpeed;
+    }
+  ): Promise<string | null> {
     if (this.terminated) return null;
     await this.init();
     if (this.terminated) return null;
@@ -83,9 +98,31 @@ export class ChessEngineManager {
     const legalUciMoves = legalMoves.map(
       (m) => `${m.from}${m.to}${m.promotion ?? ''}`
     );
+
+    const elo = typeof botOrElo === 'number' ? botOrElo : botOrElo.elo;
+    const personality =
+      typeof botOrElo === 'number'
+        ? getBotPersonality('custom')
+        : getBotPersonality(botOrElo.id);
+
+    const speed = opts?.speed ?? 'normal';
+    const speedMult = speed === 'slow' ? 1.7 : speed === 'fast' ? 0.35 : 1.0;
+
     if (legalUciMoves.length === 1) {
-      await delay(260);
+      await delay(Math.round(240 * speedMult));
       return legalUciMoves[0];
+    }
+
+    const openingMove = pickPersonalityOpeningMove(
+      fen,
+      opts?.ply ?? 99,
+      opts?.lastMoveUci ?? null,
+      personality
+    );
+    if (openingMove && legalUciMoves.includes(openingMove)) {
+      await delay(Math.max(120, Math.round(personality.thinkPaceMs * speedMult)));
+      if (this.terminated) return null;
+      return openingMove;
     }
 
     const config = getBotSearchConfig(
@@ -99,18 +136,32 @@ export class ChessEngineManager {
         ? {
             UCI_LimitStrength: true,
             UCI_Elo: config.uciElo ?? config.elo,
-            MultiPV: 1,
+            MultiPV: personality.maxStyleCpLoss > 0 ? 4 : 1,
           }
-        : {
-            UCI_LimitStrength: false,
-            MultiPV: config.multipv,
-          };
+        : config.mode === 'suboptimal-multipv'
+          ? {
+              UCI_LimitStrength: false,
+              MultiPV: config.multipv,
+            }
+          : {
+              UCI_LimitStrength: false,
+              MultiPV: 1,
+            };
+
+    const effectiveMovetime =
+      speed === 'fast'
+        ? Math.max(140, Math.round(config.movetime * 0.45))
+        : config.movetime;
+    const minThinkMs = Math.max(
+      90,
+      Math.round(personality.thinkPaceMs * speedMult)
+    );
 
     const startedAt = performance.now();
     const result = await this.botClient.search({
       fen,
       depth: config.depth,
-      movetime: config.movetime,
+      movetime: effectiveMovetime,
       options,
     });
 
@@ -119,14 +170,20 @@ export class ChessEngineManager {
     }
 
     const elapsed = performance.now() - startedAt;
-    if (elapsed < config.minThinkMs) {
-      await delay(config.minThinkMs - elapsed);
+    if (elapsed < minThinkMs) {
+      await delay(minThinkMs - elapsed);
     }
 
     if (this.terminated) return null;
 
-    if (config.mode === 'suboptimal-multipv') {
-      return selectSuboptimalMove(result.candidates, legalUciMoves, config);
+    if (result.candidates.length > 0) {
+      return selectStyledBotMove(
+        fen,
+        result.candidates,
+        legalUciMoves,
+        config,
+        personality
+      );
     }
 
     if (result.bestMove && legalUciMoves.includes(result.bestMove)) {

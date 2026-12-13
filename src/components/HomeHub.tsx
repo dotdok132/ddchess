@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react';
 import { DEFAULT_POSITION } from 'chess.js';
 import { BOT_ROSTER, type BotProfile } from '../engine/bots';
+import { getBotPersonality } from '../engine/botPersonality';
 import type { SavedGameRecord } from '../game/gameStorage';
 import type { ChessPuzzle, PuzzleProgress } from '../game/puzzles';
 import type { GameStatusInfo, MoveRecord, PlayerColor, SideChoice } from '../game/types';
+import type { GameMode } from '../game/useChessGame';
 import { BotAvatar } from './BotAvatar';
 import { MiniBoardPreview } from './MiniBoardPreview';
 
 interface HomeHubProps {
+  gameMode: GameMode;
   selectedBot: BotProfile;
   sideChoice: SideChoice;
   hasActiveGame: boolean;
   activeBot: BotProfile;
+  whiteBot: BotProfile;
+  blackBot: BotProfile;
   activeFen: string;
   activeMovesCount: number;
   activePlayerColor: PlayerColor;
@@ -25,6 +30,7 @@ interface HomeHubProps {
   onResumeGame: () => void;
   onStartLocal2P: () => void;
   onOpenBots: () => void;
+  onOpenBotArena: () => void;
   onOpenPuzzles: () => void;
   onOpenAnalysis: (moves?: MoveRecord[], orientation?: PlayerColor) => void;
 }
@@ -40,10 +46,13 @@ const SAMPLE_ANALYSIS_FEN =
   'r1bqkb1r/pp1ppppp/2n2n2/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 4';
 
 export function HomeHub({
+  gameMode,
   selectedBot,
   sideChoice,
   hasActiveGame,
   activeBot,
+  whiteBot,
+  blackBot,
   activeFen,
   activeMovesCount,
   activePlayerColor,
@@ -57,6 +66,7 @@ export function HomeHub({
   onResumeGame,
   onStartLocal2P,
   onOpenBots,
+  onOpenBotArena,
   onOpenPuzzles,
   onOpenAnalysis,
 }: HomeHubProps) {
@@ -77,19 +87,25 @@ export function HomeHub({
   }, [dailyPuzzle.fen]);
 
   const activeBoardOrientation: PlayerColor = hasActiveGame
-    ? activePlayerColor
+    ? gameMode === 'bot-vs-bot'
+      ? 'w'
+      : activePlayerColor
     : sideChoice === 'b'
       ? 'b'
       : 'w';
 
+  const activeTitlePrefix =
+    gameMode === 'bot-vs-bot'
+      ? `${whiteBot.name} vs ${blackBot.name}`
+      : activeBot.name;
+
   const activeCardCaption = hasActiveGame
     ? activeStatus.status !== 'playing'
-      ? `${activeBot.name} · ${activeStatus.label}`
-      : `${activeBot.name} (${activeBot.elo}) · ход ${Math.max(
-          1,
-          Math.ceil(activeMovesCount / 2)
-        )}`
+      ? `${activeTitlePrefix} · ${activeStatus.label}`
+      : `${activeTitlePrefix} · ход ${Math.max(1, Math.ceil(activeMovesCount / 2))}`
     : `${selectedBot.name} (${selectedBot.elo})`;
+
+  const spotlightTraits = getBotPersonality(spotlightBot.id).traits;
 
   return (
     <div className="hub-container">
@@ -148,7 +164,7 @@ export function HomeHub({
                 onClick={onResumeGame}
               >
                 <span>Продолжить партию</span>
-                <span className="hub-stack-meta">{activeBot.name}</span>
+                <span className="hub-stack-meta">{activeTitlePrefix}</span>
               </button>
             )}
             <button
@@ -160,6 +176,14 @@ export function HomeHub({
               <span className="hub-stack-meta">
                 {selectedBot.name} · {selectedBot.elo}
               </span>
+            </button>
+            <button
+              type="button"
+              className="hub-stack-btn"
+              onClick={onOpenBotArena}
+            >
+              <span>Битва ботов</span>
+              <span className="hub-stack-meta">Бот vs Бот</span>
             </button>
             <button
               type="button"
@@ -301,6 +325,13 @@ export function HomeHub({
                 </span>
               </div>
               <p className="spotlight-bio">{spotlightBot.bio}</p>
+              <div className="bot-trait-chips">
+                {spotlightTraits.map((trait) => (
+                  <span key={trait} className="bot-trait-chip">
+                    {trait}
+                  </span>
+                ))}
+              </div>
 
               <div className="spotlight-actions">
                 <button

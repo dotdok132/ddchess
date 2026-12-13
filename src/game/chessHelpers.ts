@@ -238,11 +238,15 @@ export function buildPgn(
   playerColor: PlayerColor,
   elo: number,
   statusInfo: GameStatusInfo,
-  botName = 'Stockfish'
+  botName = 'Stockfish',
+  whiteLabelOverride?: string,
+  blackLabelOverride?: string
 ): string {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
-  const whiteName = playerColor === 'w' ? 'Игрок' : `${botName} (${elo})`;
-  const blackName = playerColor === 'b' ? 'Игрок' : `${botName} (${elo})`;
+  const whiteName =
+    whiteLabelOverride ?? (playerColor === 'w' ? 'Игрок' : `${botName} (${elo})`);
+  const blackName =
+    blackLabelOverride ?? (playerColor === 'b' ? 'Игрок' : `${botName} (${elo})`);
 
   let result = '*';
   if (statusInfo.status === 'checkmate') {

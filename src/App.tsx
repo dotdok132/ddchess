@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
+import { BotAvatar } from './components/BotAvatar';
 import { ChessBoard } from './components/ChessBoard';
 import { EvalBar } from './components/EvalBar';
 import { GameControls } from './components/GameControls';
 import { GameReviewPanel } from './components/GameReviewPanel';
 import { HomeHub } from './components/HomeHub';
 import { HorizontalMoveTicker } from './components/HorizontalMoveTicker';
-import { MainMenu } from './components/MainMenu';
+import { MainMenu, type BotsArenaMode } from './components/MainMenu';
 import { MoveHistory } from './components/MoveHistory';
 import { NavSidebar, type AppTab } from './components/NavSidebar';
 import { PlayerBanner } from './components/PlayerBanner';
@@ -43,6 +44,7 @@ function getInitialTab(): AppTab {
 
 export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>(() => getInitialTab());
+  const [botsMenuMode, setBotsMenuMode] = useState<BotsArenaMode>('vs-bot');
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(false);
   const [analysisSideTab, setAnalysisSideTab] = useState<'review' | 'moves'>(
     'review'
@@ -156,6 +158,27 @@ export function App() {
         : game.capturedSummary.capturedByBlack;
     const rawDiff = game.capturedSummary.materialDiff;
     const materialAdvantage = color === 'w' ? rawDiff : -rawDiff;
+
+    if (game.gameMode === 'bot-vs-bot') {
+      const slotBot = color === 'w' ? game.whiteBot : game.blackBot;
+      return {
+        name: slotBot.name,
+        color,
+        isBot: true,
+        avatar: slotBot.avatar,
+        elo: slotBot.elo,
+        isTurn:
+          game.displayStatus.status === 'playing' &&
+          game.displayStatus.turn === color,
+        isThinking:
+          game.botThinking &&
+          !game.botBattlePaused &&
+          !game.isViewingHistory &&
+          game.liveStatus.turn === color,
+        capturedPieces,
+        materialAdvantage,
+      };
+    }
 
     if (game.gameMode === 'bot') {
       const isBot = color === botColor;
@@ -276,10 +299,13 @@ export function App() {
       <div className="app-main">
         {activeTab === 'home' && (
           <HomeHub
+            gameMode={game.gameMode}
             selectedBot={game.selectedBot}
             sideChoice={game.sideChoice}
             hasActiveGame={hasActiveGame}
             activeBot={game.activeBot}
+            whiteBot={game.whiteBot}
+            blackBot={game.blackBot}
             activeFen={game.displayFen}
             activeMovesCount={game.moves.length}
             activePlayerColor={game.playerColor}
@@ -308,7 +334,14 @@ export function App() {
               setHasActiveGame(true);
               setActiveTab('play');
             }}
-            onOpenBots={() => setActiveTab('bots')}
+            onOpenBots={() => {
+              setBotsMenuMode('vs-bot');
+              setActiveTab('bots');
+            }}
+            onOpenBotArena={() => {
+              setBotsMenuMode('bot-vs-bot');
+              setActiveTab('bots');
+            }}
             onOpenPuzzles={() => setActiveTab('puzzles')}
             onOpenAnalysis={(movesToLoad, orient) => {
               game.openAnalysis(movesToLoad, orient);
@@ -322,10 +355,17 @@ export function App() {
 
         {activeTab === 'bots' && (
           <MainMenu
+            arenaMode={botsMenuMode}
+            onChangeArenaMode={setBotsMenuMode}
             selectedBotId={game.selectedBotId}
+            whiteBotId={game.whiteBotId}
+            blackBotId={game.blackBotId}
             customElo={game.customElo}
             selectedBot={game.selectedBot}
+            selectedWhiteBot={game.selectedWhiteBot}
+            selectedBlackBot={game.selectedBlackBot}
             sideChoice={game.sideChoice}
+            battleSpeed={game.botBattleSpeed}
             engineReady={game.engineReady}
             engineError={game.engineError}
             canResume={hasActiveGame}
@@ -335,12 +375,25 @@ export function App() {
             activePlayerColor={game.playerColor}
             activeStatus={game.liveStatus}
             onSelectBotId={game.setSelectedBotId}
+            onSelectWhiteBotId={game.setWhiteBotId}
+            onSelectBlackBotId={game.setBlackBotId}
+            onSwapBattleBots={game.swapBattleBots}
             onChangeCustomElo={game.setCustomElo}
             onChangeSideChoice={game.setSideChoice}
+            onChangeBattleSpeed={game.setBotBattleSpeed}
             onStartGame={() => {
               game.startNewGame({
                 bot: game.selectedBot,
                 side: game.sideChoice,
+              });
+              setHasActiveGame(true);
+              setActiveTab('play');
+            }}
+            onStartBotVsBot={() => {
+              game.startBotVsBot({
+                whiteBot: game.selectedWhiteBot,
+                blackBot: game.selectedBlackBot,
+                speed: game.botBattleSpeed,
               });
               setHasActiveGame(true);
               setActiveTab('play');
@@ -537,6 +590,26 @@ export function App() {
                     </div>
                   )}
 
+                  {activeTab === 'play' &&
+                    (game.gameMode === 'bot' ||
+                      game.gameMode === 'bot-vs-bot') &&
+                    game.botChatter && (
+                      <div className="bot-chatter-strip" aria-live="polite">
+                        <BotAvatar
+                          avatar={game.botChatter.bot.avatar}
+                          className="bot-chatter-avatar"
+                        />
+                        <div className="bot-chatter-body">
+                          <span className="bot-chatter-name">
+                            {game.botChatter.bot.name}:
+                          </span>{' '}
+                          <span className="bot-chatter-text">
+                            {game.botChatter.text}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                   <div className="board-stage">
                     <EvalBar
                       evalScore={game.evalScore}
@@ -567,60 +640,131 @@ export function App() {
 
                   {activeTab === 'play' ? (
                     <div
-                      className="unified-board-bar"
+                      className={`unified-board-bar ${
+                        game.gameMode === 'bot-vs-bot' ? 'is-battle' : ''
+                      }`}
                       role="toolbar"
                       aria-label="Управление партией"
                     >
-                      <button
-                        type="button"
-                        className="btn btn-icon board-nav-btn"
-                        onClick={game.undoMove}
-                        disabled={game.moves.length === 0}
-                        aria-label="Отменить ход"
-                        title="Отменить ход"
-                      >
-                        ↶
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-icon board-nav-btn"
-                        onClick={game.flipBoard}
-                        aria-label="Перевернуть доску"
-                        title="Перевернуть доску"
-                      >
-                        ⟳
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-icon board-nav-step"
-                        onClick={game.stepBack}
-                        disabled={game.viewIndex === 0}
-                        aria-label="Предыдущий ход"
-                        title="Назад (←)"
-                      >
-                        &lt;
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-icon board-nav-step"
-                        onClick={game.stepForward}
-                        disabled={game.viewIndex === game.moves.length}
-                        aria-label="Следующий ход"
-                        title="Вперёд (→)"
-                      >
-                        &gt;
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-xs board-rematch-btn"
-                        onClick={() =>
-                          game.gameMode === 'local-2p'
-                            ? game.startLocalTwoPlayer()
-                            : game.startNewGame()
-                        }
-                      >
-                        Реванш
-                      </button>
+                      {game.gameMode === 'bot-vs-bot' ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-btn"
+                            onClick={game.toggleBotBattlePause}
+                            aria-label={
+                              game.botBattlePaused ? 'Продолжить' : 'Пауза'
+                            }
+                            title={
+                              game.botBattlePaused ? 'Продолжить' : 'Пауза'
+                            }
+                          >
+                            {game.botBattlePaused ? '▶' : '⏸'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-xs board-speed-btn"
+                            onClick={game.cycleBotBattleSpeed}
+                            aria-label="Темп битвы"
+                            title="Темп битвы"
+                          >
+                            {game.botBattleSpeed === 'slow'
+                              ? '0.5×'
+                              : game.botBattleSpeed === 'fast'
+                                ? '2×'
+                                : '1×'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-btn"
+                            onClick={game.flipBoard}
+                            aria-label="Перевернуть доску"
+                            title="Перевернуть доску"
+                          >
+                            ⟳
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-step"
+                            onClick={game.stepBack}
+                            disabled={game.viewIndex === 0}
+                            aria-label="Предыдущий ход"
+                            title="Назад (←)"
+                          >
+                            &lt;
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-step"
+                            onClick={game.stepForward}
+                            disabled={game.viewIndex === game.moves.length}
+                            aria-label="Следующий ход"
+                            title="Вперёд (→)"
+                          >
+                            &gt;
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-xs board-rematch-btn"
+                            onClick={() => game.startBotVsBot()}
+                          >
+                            Реванш
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-btn"
+                            onClick={game.undoMove}
+                            disabled={game.moves.length === 0}
+                            aria-label="Отменить ход"
+                            title="Отменить ход"
+                          >
+                            ↶
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-btn"
+                            onClick={game.flipBoard}
+                            aria-label="Перевернуть доску"
+                            title="Перевернуть доску"
+                          >
+                            ⟳
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-step"
+                            onClick={game.stepBack}
+                            disabled={game.viewIndex === 0}
+                            aria-label="Предыдущий ход"
+                            title="Назад (←)"
+                          >
+                            &lt;
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon board-nav-step"
+                            onClick={game.stepForward}
+                            disabled={game.viewIndex === game.moves.length}
+                            aria-label="Следующий ход"
+                            title="Вперёд (→)"
+                          >
+                            &gt;
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-xs board-rematch-btn"
+                            onClick={() =>
+                              game.gameMode === 'local-2p'
+                                ? game.startLocalTwoPlayer()
+                                : game.startNewGame()
+                            }
+                          >
+                            Реванш
+                          </button>
+                        </>
+                      )}
                     </div>
                   ) : (
                     <div
@@ -706,9 +850,11 @@ export function App() {
                           onClick={() =>
                             game.gameMode === 'local-2p'
                               ? game.startLocalTwoPlayer()
-                              : game.gameMode === 'analysis'
-                                ? game.openAnalysis([], game.orientation)
-                                : game.startNewGame()
+                              : game.gameMode === 'bot-vs-bot'
+                                ? game.startBotVsBot()
+                                : game.gameMode === 'analysis'
+                                  ? game.openAnalysis([], game.orientation)
+                                  : game.startNewGame()
                           }
                         >
                           {activeTab === 'analysis' ? 'Очистить' : 'Реванш'}
@@ -805,16 +951,31 @@ export function App() {
                         <GameControls
                           gameMode={game.gameMode}
                           activeBot={game.activeBot}
+                          whiteBot={game.whiteBot}
+                          blackBot={game.blackBot}
+                          botBattlePaused={game.botBattlePaused}
+                          botBattleSpeed={game.botBattleSpeed}
                           bestLine={game.bestLine}
                           canUndo={game.moves.length > 0}
                           onUndo={game.undoMove}
+                          onToggleBattlePause={game.toggleBotBattlePause}
+                          onCycleBattleSpeed={game.cycleBotBattleSpeed}
                           onFlipBoard={game.flipBoard}
                           onRematch={() =>
                             game.gameMode === 'local-2p'
                               ? game.startLocalTwoPlayer()
-                              : game.startNewGame()
+                              : game.gameMode === 'bot-vs-bot'
+                                ? game.startBotVsBot()
+                                : game.startNewGame()
                           }
-                          onChangeOpponent={() => setActiveTab('bots')}
+                          onChangeOpponent={() => {
+                            setBotsMenuMode(
+                              game.gameMode === 'bot-vs-bot'
+                                ? 'bot-vs-bot'
+                                : 'vs-bot'
+                            );
+                            setActiveTab('bots');
+                          }}
                         />
                       </div>
 

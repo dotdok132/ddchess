@@ -5,6 +5,11 @@ import {
   resolveBotProfile,
   type BotProfile,
 } from '../engine/bots';
+import {
+  getBotPersonality,
+  pickBotReaction,
+  type BotBattleSpeed,
+} from '../engine/botPersonality';
 import { DEFAULT_ELO, clampElo } from '../engine/eloConfig';
 import { ChessEngineManager } from '../engine/engineManager';
 import {
@@ -37,7 +42,13 @@ function resolveSideChoice(choice: SideChoice): PlayerColor {
   return choice;
 }
 
-export type GameMode = 'bot' | 'local-2p' | 'analysis';
+export type GameMode = 'bot' | 'bot-vs-bot' | 'local-2p' | 'analysis';
+
+export interface BotChatterMessage {
+  bot: BotProfile;
+  text: string;
+  ply: number;
+}
 
 export function useChessGame(options?: { paused?: boolean }) {
   const paused = options?.paused ?? false;
@@ -49,13 +60,25 @@ export function useChessGame(options?: { paused?: boolean }) {
 
   // Menu draft selection
   const [selectedBotId, setSelectedBotId] = useState<string>(DEFAULT_BOT_ID);
+  const [whiteBotId, setWhiteBotId] = useState<string>('tal');
+  const [blackBotId, setBlackBotId] = useState<string>('fischer');
   const [customElo, setCustomEloState] = useState<number>(DEFAULT_ELO);
   const [sideChoice, setSideChoice] = useState<SideChoice>('w');
 
-  // Locked opponent for the active match (cannot be edited mid-game)
+  // Locked opponent(s) for the active match (cannot be edited mid-game)
   const [activeBot, setActiveBot] = useState<BotProfile>(() =>
     resolveBotProfile(DEFAULT_BOT_ID, DEFAULT_ELO)
   );
+  const [whiteBot, setWhiteBot] = useState<BotProfile>(() =>
+    resolveBotProfile('tal', DEFAULT_ELO)
+  );
+  const [blackBot, setBlackBot] = useState<BotProfile>(() =>
+    resolveBotProfile('fischer', DEFAULT_ELO)
+  );
+  const [botBattlePaused, setBotBattlePaused] = useState<boolean>(false);
+  const [botBattleSpeed, setBotBattleSpeed] =
+    useState<BotBattleSpeed>('normal');
+  const [botChatter, setBotChatter] = useState<BotChatterMessage | null>(null);
 
   const [engineReady, setEngineReady] = useState<boolean>(false);
   const [engineError, setEngineError] = useState<string | null>(null);
@@ -144,7 +167,28 @@ export function useChessGame(options?: { paused?: boolean }) {
     [selectedBotId, customElo]
   );
 
+  const selectedWhiteBot = useMemo(
+    () => resolveBotProfile(whiteBotId, customElo),
+    [whiteBotId, customElo]
+  );
+
+  const selectedBlackBot = useMemo(
+    () => resolveBotProfile(blackBotId, customElo),
+    [blackBotId, customElo]
+  );
+
   const pgn = useMemo(() => {
+    if (gameMode === 'bot-vs-bot') {
+      return buildPgn(
+        moves,
+        'w',
+        0,
+        liveStatus,
+        whiteBot.name,
+        `${whiteBot.name} (${whiteBot.elo})`,
+        `${blackBot.name} (${blackBot.elo})`
+      );
+    }
     const oppName =
       gameMode === 'bot'
         ? activeBot.name
@@ -153,15 +197,27 @@ export function useChessGame(options?: { paused?: boolean }) {
           : 'Анализ';
     const oppElo = gameMode === 'bot' ? activeBot.elo : 0;
     return buildPgn(moves, playerColor, oppElo, liveStatus, oppName);
-  }, [gameMode, moves, playerColor, activeBot.elo, activeBot.name, liveStatus]);
+  }, [
+    gameMode,
+    moves,
+    playerColor,
+    activeBot.elo,
+    activeBot.name,
+    whiteBot.name,
+    whiteBot.elo,
+    blackBot.name,
+    blackBot.elo,
+    liveStatus,
+  ]);
 
   const canHumanInteract =
     !isViewingHistory &&
     !botThinking &&
     liveStatus.status === 'playing' &&
+    gameMode !== 'bot-vs-bot' &&
     (gameMode !== 'bot' || liveStatus.turn === playerColor);
 
-  // Auto-save finished bot or 2P games locally for later analysis
+  // Auto-save finished bot, bot-vs-bot, or 2P games locally for later analysis
   useEffect(() => {
     if (
       gameMode === 'analysis' ||
@@ -183,9 +239,14 @@ export function useChessGame(options?: { paused?: boolean }) {
     const updated = saveGameRecord({
       id: gameIdRef.current,
       dateIso: new Date().toISOString(),
-      opponentName: gameMode === 'bot' ? activeBot.name : 'Игрок 2 (локально)',
+      opponentName:
+        gameMode === 'bot'
+          ? activeBot.name
+          : gameMode === 'bot-vs-bot'
+            ? `${whiteBot.name} vs ${blackBot.name}`
+            : 'Игрок 2 (локально)',
       opponentElo: gameMode === 'bot' ? activeBot.elo : null,
-      playerColor,
+      playerColor: gameMode === 'bot-vs-bot' ? 'w' : playerColor,
       mode: gameMode,
       result,
       statusLabel: liveStatus.label,
@@ -200,6 +261,8 @@ export function useChessGame(options?: { paused?: boolean }) {
     liveFen,
     activeBot.name,
     activeBot.elo,
+    whiteBot.name,
+    blackBot.name,
     playerColor,
   ]);
 
@@ -239,9 +302,16 @@ export function useChessGame(options?: { paused?: boolean }) {
     };
   }, [paused, displayFen, displayStatus, engineReady]);
 
-  // Effect 2: Bot move execution when live position belongs to the bot
+  // Effect 2: Bot move execution when live position belongs to a bot
   useEffect(() => {
-    if (paused || gameMode !== 'bot') {
+    const isBotMode = gameMode === 'bot';
+    const isBattleMode = gameMode === 'bot-vs-bot';
+
+    if (
+      paused ||
+      (!isBotMode && !isBattleMode) ||
+      (isBattleMode && botBattlePaused)
+    ) {
       botRunIdRef.current++;
       engineRef.current?.stopBot();
       setBotThinking(false);
@@ -253,16 +323,28 @@ export function useChessGame(options?: { paused?: boolean }) {
       !engineRef.current ||
       isViewingHistory ||
       liveStatus.status !== 'playing' ||
-      liveStatus.turn === playerColor
+      (isBotMode && liveStatus.turn === playerColor)
     ) {
       return;
     }
+
+    const turnBot = isBattleMode
+      ? liveStatus.turn === 'w'
+        ? whiteBot
+        : blackBot
+      : activeBot;
+    const lastMoveUci =
+      moves.length > 0 ? moves[moves.length - 1].uci : null;
 
     const runId = ++botRunIdRef.current;
     setBotThinking(true);
 
     engineRef.current
-      .computeBotMove(liveFen, activeBot.elo)
+      .computeBotMove(liveFen, turnBot, {
+        ply: moves.length,
+        lastMoveUci,
+        speed: isBattleMode ? botBattleSpeed : 'normal',
+      })
       .then((uciMove) => {
         if (botRunIdRef.current !== runId || !uciMove) {
           if (botRunIdRef.current === runId) setBotThinking(false);
@@ -293,6 +375,12 @@ export function useChessGame(options?: { paused?: boolean }) {
           fenAfter: chess.fen(),
         };
 
+        const nextStatus = analyzePositionStatus(chess);
+        const reaction = pickBotReaction(turnBot, record, nextStatus, true);
+        if (reaction) {
+          setBotChatter({ bot: turnBot, text: reaction, ply: record.ply });
+        }
+
         setMoves((prev) => {
           const next = [...prev, record];
           setViewIndex(next.length);
@@ -308,14 +396,18 @@ export function useChessGame(options?: { paused?: boolean }) {
   }, [
     paused,
     gameMode,
+    botBattlePaused,
+    botBattleSpeed,
     engineReady,
     isViewingHistory,
     liveStatus.status,
     liveStatus.turn,
     playerColor,
     liveFen,
-    activeBot.elo,
-    moves.length,
+    activeBot,
+    whiteBot,
+    blackBot,
+    moves,
   ]);
 
   const commitHumanMove = useCallback(
@@ -338,6 +430,14 @@ export function useChessGame(options?: { paused?: boolean }) {
           fenAfter: chess.fen(),
         };
 
+        if (gameMode === 'bot') {
+          const nextStatus = analyzePositionStatus(chess);
+          const reaction = pickBotReaction(activeBot, record, nextStatus, false);
+          if (reaction) {
+            setBotChatter({ bot: activeBot, text: reaction, ply: record.ply });
+          }
+        }
+
         setMoves((prev) => {
           const next = [...prev, record];
           setViewIndex(next.length);
@@ -349,7 +449,7 @@ export function useChessGame(options?: { paused?: boolean }) {
         return false;
       }
     },
-    [liveFen, moves.length]
+    [liveFen, moves.length, gameMode, activeBot]
   );
 
   const makeHumanMove = useCallback(
@@ -382,6 +482,8 @@ export function useChessGame(options?: { paused?: boolean }) {
     botRunIdRef.current++;
     engineRef.current?.stopBot();
     setBotThinking(false);
+    setBotBattlePaused(false);
+    setBotChatter(null);
     setPendingPromotion(null);
     gameIdRef.current = `g-${Date.now()}`;
     savedCurrentGameRef.current = false;
@@ -395,17 +497,73 @@ export function useChessGame(options?: { paused?: boolean }) {
       const nextSideChoice = options?.side ?? sideChoice;
       const nextColor = resolveSideChoice(nextSideChoice);
       const nextBot = options?.bot ?? activeBot;
+      const openingLine =
+        getBotPersonality(nextBot.id).reactions.opening[0] ?? nextBot.quote;
 
       setGameMode('bot');
       setSideChoice(nextSideChoice);
       setPlayerColor(nextColor);
       setOrientation(nextColor);
       setActiveBot(nextBot);
+      setBotChatter({ bot: nextBot, text: openingLine, ply: 0 });
       setMoves([]);
       setViewIndex(0);
     },
     [resetBoardSession, sideChoice, activeBot]
   );
+
+  const startBotVsBot = useCallback(
+    (options?: {
+      whiteBot?: BotProfile;
+      blackBot?: BotProfile;
+      speed?: BotBattleSpeed;
+    }) => {
+      resetBoardSession();
+      const nextWhite = options?.whiteBot ?? whiteBot;
+      const nextBlack = options?.blackBot ?? blackBot;
+      const openingLine =
+        getBotPersonality(nextWhite.id).reactions.opening[0] ?? nextWhite.quote;
+
+      setGameMode('bot-vs-bot');
+      setPlayerColor('w');
+      setOrientation('w');
+      setWhiteBot(nextWhite);
+      setBlackBot(nextBlack);
+      if (options?.speed) {
+        setBotBattleSpeed(options.speed);
+      }
+      setBotBattlePaused(false);
+      setBotChatter({ bot: nextWhite, text: openingLine, ply: 0 });
+      setMoves([]);
+      setViewIndex(0);
+    },
+    [resetBoardSession, whiteBot, blackBot]
+  );
+
+  const toggleBotBattlePause = useCallback(() => {
+    setBotBattlePaused((prev) => {
+      const next = !prev;
+      if (next) {
+        botRunIdRef.current++;
+        engineRef.current?.stopBot();
+        setBotThinking(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const cycleBotBattleSpeed = useCallback(() => {
+    setBotBattleSpeed((prev) =>
+      prev === 'slow' ? 'normal' : prev === 'normal' ? 'fast' : 'slow'
+    );
+  }, []);
+
+  const swapBattleBots = useCallback(() => {
+    setWhiteBotId((prevW) => {
+      setBlackBotId(prevW);
+      return blackBotId;
+    });
+  }, [blackBotId]);
 
   const startLocalTwoPlayer = useCallback(() => {
     resetBoardSession();
@@ -500,6 +658,15 @@ export function useChessGame(options?: { paused?: boolean }) {
     sideChoice,
     activeBot,
     selectedBotId,
+    whiteBotId,
+    blackBotId,
+    whiteBot,
+    blackBot,
+    selectedWhiteBot,
+    selectedBlackBot,
+    botBattlePaused,
+    botBattleSpeed,
+    botChatter,
     customElo,
     selectedBot,
     canHumanInteract,
@@ -517,10 +684,17 @@ export function useChessGame(options?: { paused?: boolean }) {
     completePromotion,
     cancelPromotion,
     startNewGame,
+    startBotVsBot,
     startLocalTwoPlayer,
     openAnalysis,
     undoMove,
     setSelectedBotId,
+    setWhiteBotId,
+    setBlackBotId,
+    swapBattleBots,
+    toggleBotBattlePause,
+    setBotBattleSpeed,
+    cycleBotBattleSpeed,
     setCustomElo,
     setSideChoice,
     flipBoard,

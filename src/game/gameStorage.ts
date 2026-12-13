@@ -6,7 +6,7 @@ export interface SavedGameRecord {
   opponentName: string;
   opponentElo: number | null;
   playerColor: PlayerColor;
-  mode: 'bot' | 'local-2p';
+  mode: 'bot' | 'bot-vs-bot' | 'local-2p';
   result: '1-0' | '0-1' | '1/2-1/2';
   statusLabel: string;
   finalFen: string;
