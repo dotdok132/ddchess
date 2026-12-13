@@ -671,6 +671,32 @@ export function selectStyledBotMove(
   return (pickRandom(nearTop, rng) ?? pool[0]).move;
 }
 
+export function detectBotReactionEvent(
+  move: MoveRecord,
+  status: GameStatusInfo,
+  moverIsBot: boolean,
+  rng: () => number = Math.random
+): BotReactionEvent | null {
+  if (status.status === 'checkmate') {
+    return moverIsBot ? 'win' : 'loss';
+  }
+  if (status.status !== 'playing') {
+    return 'draw';
+  }
+  if (moverIsBot) {
+    if (move.promotion) return 'promotion';
+    if (status.inCheck) return 'botCheck';
+    if (move.captured === 'q' || move.captured === 'r') return 'botCapture';
+    if (move.captured && rng() < 0.55) return 'botCapture';
+    if (move.san === 'O-O' || move.san === 'O-O-O') return 'botCastle';
+    if (move.ply <= 2) return 'opening';
+    return null;
+  }
+  if (status.inCheck) return 'playerCheck';
+  if (move.captured === 'q' || move.captured === 'r') return 'botLostMajor';
+  return null;
+}
+
 export function pickBotReaction(
   bot: BotProfile,
   move: MoveRecord,
@@ -679,34 +705,7 @@ export function pickBotReaction(
   rng: () => number = Math.random
 ): string | null {
   const personality = getBotPersonality(bot.id);
-
-  let event: BotReactionEvent | null = null;
-  if (status.status === 'checkmate') {
-    event = moverIsBot ? 'win' : 'loss';
-  } else if (status.status !== 'playing') {
-    event = 'draw';
-  } else if (moverIsBot) {
-    if (move.promotion) {
-      event = 'promotion';
-    } else if (status.inCheck) {
-      event = 'botCheck';
-    } else if (move.captured === 'q' || move.captured === 'r') {
-      event = 'botCapture';
-    } else if (move.captured && rng() < 0.55) {
-      event = 'botCapture';
-    } else if (move.san === 'O-O' || move.san === 'O-O-O') {
-      event = 'botCastle';
-    } else if (move.ply <= 2) {
-      event = 'opening';
-    }
-  } else {
-    if (status.inCheck) {
-      event = 'playerCheck';
-    } else if (move.captured === 'q' || move.captured === 'r') {
-      event = 'botLostMajor';
-    }
-  }
-
+  const event = detectBotReactionEvent(move, status, moverIsBot, rng);
   if (!event) return null;
   return pickRandom(personality.reactions[event], rng);
 }

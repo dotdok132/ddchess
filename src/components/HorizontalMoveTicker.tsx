@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { MoveRecord } from '../game/types';
+import { useI18n } from '../i18n/I18nContext';
 
 interface HorizontalMoveTickerProps {
   moves: MoveRecord[];
@@ -14,6 +15,7 @@ export function HorizontalMoveTicker({
   moveBadges,
   onSelectPly,
 }: HorizontalMoveTickerProps) {
+  const { t } = useI18n();
   const tickerRef = useRef<HTMLDivElement | null>(null);
   const activeChipRef = useRef<HTMLButtonElement | null>(null);
 
@@ -36,7 +38,7 @@ export function HorizontalMoveTicker({
       ref={tickerRef}
       className="move-ticker"
       role="navigation"
-      aria-label="Лента ходов"
+      aria-label={t('history.tickerAria')}
     >
       {moves.length === 0 ? (
         <span className="move-ticker-empty">1. …</span>

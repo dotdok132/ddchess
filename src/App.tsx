@@ -21,6 +21,13 @@ import {
 } from './game/puzzles';
 import type { MoveRecord } from './game/types';
 import { useChessGame } from './game/useChessGame';
+import { useI18n } from './i18n/I18nContext';
+import {
+  localizeBot,
+  localizeBotReaction,
+  localizeClassification,
+  localizeGameStatus,
+} from './i18n/translations';
 import { analyzeGameWithStockfish } from './review/gameReviewRunner';
 import {
   CLASSIFICATION_META,
@@ -43,6 +50,7 @@ function getInitialTab(): AppTab {
 }
 
 export function App() {
+  const { locale, t } = useI18n();
   const [activeTab, setActiveTab] = useState<AppTab>(() => getInitialTab());
   const [botsMenuMode, setBotsMenuMode] = useState<BotsArenaMode>('vs-bot');
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(false);
@@ -126,7 +134,8 @@ export function App() {
             setReviewProgress({ done, total });
           }
         },
-        controller.signal
+        controller.signal,
+        locale
       );
 
       if (!controller.signal.aborted) {
@@ -137,10 +146,10 @@ export function App() {
       if (controller.signal.aborted) return;
       setReviewStatus('error');
       setReviewError(
-        err instanceof Error ? err.message : 'Ошибка анализа партии'
+        err instanceof Error ? err.message : t('review.errorFallback')
       );
     }
-  }, []);
+  }, [locale, t]);
 
   const dailyPuzzle = useMemo(() => {
     const nextUnsolved = OFFLINE_PUZZLES.find(
@@ -162,7 +171,7 @@ export function App() {
     if (game.gameMode === 'bot-vs-bot') {
       const slotBot = color === 'w' ? game.whiteBot : game.blackBot;
       return {
-        name: slotBot.name,
+        name: localizeBot(slotBot, locale).name,
         color,
         isBot: true,
         avatar: slotBot.avatar,
@@ -183,7 +192,7 @@ export function App() {
     if (game.gameMode === 'bot') {
       const isBot = color === botColor;
       return {
-        name: isBot ? game.activeBot.name : 'Вы',
+        name: isBot ? localizeBot(game.activeBot, locale).name : t('common.you'),
         color,
         isBot,
         avatar: isBot ? game.activeBot.avatar : undefined,
@@ -198,7 +207,7 @@ export function App() {
     }
 
     return {
-      name: color === 'w' ? 'Белые' : 'Чёрные',
+      name: color === 'w' ? t('common.white') : t('common.black'),
       color,
       isBot: false,
       isTurn:
@@ -242,9 +251,9 @@ export function App() {
       square: activeReviewedMove.to,
       symbol: meta.symbol,
       color: meta.color,
-      title: meta.label,
+      title: localizeClassification(activeReviewedMove.classification, locale),
     };
-  }, [activeReviewedMove]);
+  }, [activeReviewedMove, locale]);
 
   const bestMoveArrow = useMemo(() => {
     if (
@@ -452,15 +461,17 @@ export function App() {
                         <div className="mobile-coach-running">
                           <div className="mobile-coach-top">
                             <span>
-                              Гейм Ревью: {reviewProgress.done} /{' '}
-                              {reviewProgress.total}
+                              {t('play.reviewProgressShort', {
+                                done: reviewProgress.done,
+                                total: reviewProgress.total,
+                              })}
                             </span>
                             <button
                               type="button"
                               className="btn btn-secondary btn-xs"
                               onClick={cancelReview}
                             >
-                              Отмена
+                              {t('common.cancel')}
                             </button>
                           </div>
                           <div className="review-progress-track">
@@ -499,7 +510,11 @@ export function App() {
                                 {activeReviewedMove.color === 'w'
                                   ? '. '
                                   : '... '}
-                                {activeReviewedMove.san} · {activeMeta.label}
+                                {activeReviewedMove.san} ·{' '}
+                                {localizeClassification(
+                                  activeReviewedMove.classification,
+                                  locale
+                                )}
                               </span>
                               <span className="verdict-eval">
                                 {formatEvalText(activeReviewedMove.evalBefore)}{' '}
@@ -512,7 +527,7 @@ export function App() {
                                   className="btn btn-secondary btn-xs"
                                   onClick={handleNextKeyMoment}
                                 >
-                                  Ключ →
+                                  {t('play.keyMomentShort')}
                                 </button>
                               )}
                               <button
@@ -522,7 +537,7 @@ export function App() {
                                   summaryDialogRef.current?.showModal()
                                 }
                               >
-                                Сводка
+                                {t('play.summaryBtn')}
                               </button>
                             </div>
                             <p className="mobile-coach-text">
@@ -536,8 +551,13 @@ export function App() {
                         !activeReviewedMove && (
                           <div className="mobile-coach-top">
                             <span className="mobile-coach-title">
-                              Белые {reviewReport.white.accuracy.toFixed(0)}% ·
-                              Чёрные {reviewReport.black.accuracy.toFixed(0)}%
+                              {t('play.whiteAcc', {
+                                acc: reviewReport.white.accuracy.toFixed(0),
+                              })}{' '}
+                              ·{' '}
+                              {t('play.blackAcc', {
+                                acc: reviewReport.black.accuracy.toFixed(0),
+                              })}
                             </span>
                             {keyMoments.length > 0 && (
                               <button
@@ -545,7 +565,9 @@ export function App() {
                                 className="btn btn-primary btn-xs"
                                 onClick={handleNextKeyMoment}
                               >
-                                Ключ ({keyMoments.length}) →
+                                {t('play.keyMomentsCount', {
+                                  count: keyMoments.length,
+                                })}
                               </button>
                             )}
                             <button
@@ -555,7 +577,7 @@ export function App() {
                                 summaryDialogRef.current?.showModal()
                               }
                             >
-                              Сводка
+                              {t('play.summaryBtn')}
                             </button>
                           </div>
                         )}
@@ -566,15 +588,17 @@ export function App() {
                           <div className="mobile-coach-top">
                             <span className="mobile-coach-title">
                               {game.bestLine.length > 0
-                                ? `Линия: ${game.bestLine.slice(0, 4).join(' ')}`
-                                : 'Готово к разбору'}
+                                ? t('play.lineShort', {
+                                    line: game.bestLine.slice(0, 4).join(' '),
+                                  })
+                                : t('play.readyToReview')}
                             </span>
                             <button
                               type="button"
                               className="btn btn-primary btn-xs"
                               onClick={() => startReviewForMoves(game.moves)}
                             >
-                              Гейм Ревью
+                              {t('play.startReviewShort')}
                             </button>
                             <button
                               type="button"
@@ -583,7 +607,7 @@ export function App() {
                                 game.openAnalysis([], game.orientation)
                               }
                             >
-                              Очистить
+                              {t('common.clearShort')}
                             </button>
                           </div>
                         )}
@@ -601,10 +625,15 @@ export function App() {
                         />
                         <div className="bot-chatter-body">
                           <span className="bot-chatter-name">
-                            {game.botChatter.bot.name}:
+                            {localizeBot(game.botChatter.bot, locale).name}:
                           </span>{' '}
                           <span className="bot-chatter-text">
-                            {game.botChatter.text}
+                            {localizeBotReaction(
+                              game.botChatter.bot.id,
+                              game.botChatter.event,
+                              locale,
+                              game.botChatter.variant
+                            )}
                           </span>
                         </div>
                       </div>
@@ -644,7 +673,7 @@ export function App() {
                         game.gameMode === 'bot-vs-bot' ? 'is-battle' : ''
                       }`}
                       role="toolbar"
-                      aria-label="Управление партией"
+                      aria-label={t('play.boardNavAria')}
                     >
                       {game.gameMode === 'bot-vs-bot' ? (
                         <>
@@ -653,10 +682,14 @@ export function App() {
                             className="btn btn-icon board-nav-btn"
                             onClick={game.toggleBotBattlePause}
                             aria-label={
-                              game.botBattlePaused ? 'Продолжить' : 'Пауза'
+                              game.botBattlePaused
+                                ? t('common.resume')
+                                : t('common.pause')
                             }
                             title={
-                              game.botBattlePaused ? 'Продолжить' : 'Пауза'
+                              game.botBattlePaused
+                                ? t('common.resume')
+                                : t('common.pause')
                             }
                           >
                             {game.botBattlePaused ? '▶' : '⏸'}
@@ -665,8 +698,8 @@ export function App() {
                             type="button"
                             className="btn btn-secondary btn-xs board-speed-btn"
                             onClick={game.cycleBotBattleSpeed}
-                            aria-label="Темп битвы"
-                            title="Темп битвы"
+                            aria-label={t('common.speed')}
+                            title={t('common.speed')}
                           >
                             {game.botBattleSpeed === 'slow'
                               ? '0.5×'
@@ -678,8 +711,8 @@ export function App() {
                             type="button"
                             className="btn btn-icon board-nav-btn"
                             onClick={game.flipBoard}
-                            aria-label="Перевернуть доску"
-                            title="Перевернуть доску"
+                            aria-label={t('common.flipBoard')}
+                            title={t('common.flipBoard')}
                           >
                             ⟳
                           </button>
@@ -688,8 +721,8 @@ export function App() {
                             className="btn btn-icon board-nav-step"
                             onClick={game.stepBack}
                             disabled={game.viewIndex === 0}
-                            aria-label="Предыдущий ход"
-                            title="Назад (←)"
+                            aria-label={t('history.stepBack')}
+                            title={t('history.stepBackHint')}
                           >
                             &lt;
                           </button>
@@ -698,8 +731,8 @@ export function App() {
                             className="btn btn-icon board-nav-step"
                             onClick={game.stepForward}
                             disabled={game.viewIndex === game.moves.length}
-                            aria-label="Следующий ход"
-                            title="Вперёд (→)"
+                            aria-label={t('history.stepForward')}
+                            title={t('history.stepForwardHint')}
                           >
                             &gt;
                           </button>
@@ -708,7 +741,7 @@ export function App() {
                             className="btn btn-secondary btn-xs board-rematch-btn"
                             onClick={() => game.startBotVsBot()}
                           >
-                            Реванш
+                            {t('common.rematch')}
                           </button>
                         </>
                       ) : (
@@ -718,8 +751,8 @@ export function App() {
                             className="btn btn-icon board-nav-btn"
                             onClick={game.undoMove}
                             disabled={game.moves.length === 0}
-                            aria-label="Отменить ход"
-                            title="Отменить ход"
+                            aria-label={t('common.undo')}
+                            title={t('common.undo')}
                           >
                             ↶
                           </button>
@@ -727,8 +760,8 @@ export function App() {
                             type="button"
                             className="btn btn-icon board-nav-btn"
                             onClick={game.flipBoard}
-                            aria-label="Перевернуть доску"
-                            title="Перевернуть доску"
+                            aria-label={t('common.flipBoard')}
+                            title={t('common.flipBoard')}
                           >
                             ⟳
                           </button>
@@ -737,8 +770,8 @@ export function App() {
                             className="btn btn-icon board-nav-step"
                             onClick={game.stepBack}
                             disabled={game.viewIndex === 0}
-                            aria-label="Предыдущий ход"
-                            title="Назад (←)"
+                            aria-label={t('history.stepBack')}
+                            title={t('history.stepBackHint')}
                           >
                             &lt;
                           </button>
@@ -747,8 +780,8 @@ export function App() {
                             className="btn btn-icon board-nav-step"
                             onClick={game.stepForward}
                             disabled={game.viewIndex === game.moves.length}
-                            aria-label="Следующий ход"
-                            title="Вперёд (→)"
+                            aria-label={t('history.stepForward')}
+                            title={t('history.stepForwardHint')}
                           >
                             &gt;
                           </button>
@@ -761,7 +794,7 @@ export function App() {
                                 : game.startNewGame()
                             }
                           >
-                            Реванш
+                            {t('common.rematch')}
                           </button>
                         </>
                       )}
@@ -770,15 +803,15 @@ export function App() {
                     <div
                       className="unified-board-bar"
                       role="toolbar"
-                      aria-label="Перемотка анализа"
+                      aria-label={t('play.analysisNavAria')}
                     >
                       <button
                         type="button"
                         className="btn btn-icon board-nav-btn"
                         onClick={game.goToStart}
                         disabled={game.viewIndex === 0}
-                        aria-label="В начало партии"
-                        title="В начало (Home)"
+                        aria-label={t('history.goStart')}
+                        title={t('history.goStartHint')}
                       >
                         |&lt;
                       </button>
@@ -787,8 +820,8 @@ export function App() {
                         className="btn btn-icon board-nav-step"
                         onClick={game.stepBack}
                         disabled={game.viewIndex === 0}
-                        aria-label="Предыдущий ход"
-                        title="Назад (←)"
+                        aria-label={t('history.stepBack')}
+                        title={t('history.stepBackHint')}
                       >
                         &lt;
                       </button>
@@ -797,8 +830,8 @@ export function App() {
                         className="btn btn-icon board-nav-step"
                         onClick={game.stepForward}
                         disabled={game.viewIndex === game.moves.length}
-                        aria-label="Следующий ход"
-                        title="Вперёд (→)"
+                        aria-label={t('history.stepForward')}
+                        title={t('history.stepForwardHint')}
                       >
                         &gt;
                       </button>
@@ -807,8 +840,8 @@ export function App() {
                         className="btn btn-icon board-nav-btn"
                         onClick={game.goToEnd}
                         disabled={game.viewIndex === game.moves.length}
-                        aria-label="К последнему ходу"
-                        title="В конец (End)"
+                        aria-label={t('history.goEnd')}
+                        title={t('history.goEndHint')}
                       >
                         &gt;|
                       </button>
@@ -816,8 +849,8 @@ export function App() {
                         type="button"
                         className="btn btn-icon board-nav-btn"
                         onClick={game.flipBoard}
-                        aria-label="Перевернуть доску"
-                        title="Перевернуть доску"
+                        aria-label={t('common.flipBoard')}
+                        title={t('common.flipBoard')}
                       >
                         ⟳
                       </button>
@@ -831,7 +864,7 @@ export function App() {
                       aria-live="polite"
                     >
                       <span className="game-status-text">
-                        {game.liveStatus.label}
+                        {localizeGameStatus(game.liveStatus, locale)}
                       </span>
                       <div className="game-status-actions">
                         {game.gameMode !== 'analysis' &&
@@ -841,7 +874,7 @@ export function App() {
                               className="btn btn-primary btn-xs"
                               onClick={handleOpenGameReview}
                             >
-                              Гейм ревью
+                              {t('play.gameReview')}
                             </button>
                           )}
                         <button
@@ -857,7 +890,9 @@ export function App() {
                                   : game.startNewGame()
                           }
                         >
-                          {activeTab === 'analysis' ? 'Очистить' : 'Реванш'}
+                          {activeTab === 'analysis'
+                            ? t('common.clearShort')
+                            : t('common.rematch')}
                         </button>
                       </div>
                     </div>
@@ -870,7 +905,7 @@ export function App() {
                       <div
                         className="sidebar-tabs"
                         role="tablist"
-                        aria-label="Панель анализа"
+                        aria-label={t('play.analysisTabsAria')}
                       >
                         <button
                           type="button"
@@ -881,7 +916,7 @@ export function App() {
                           }`}
                           onClick={() => setAnalysisSideTab('review')}
                         >
-                          Ревью
+                          {t('play.tabReview')}
                         </button>
                         <button
                           type="button"
@@ -892,7 +927,7 @@ export function App() {
                           }`}
                           onClick={() => setAnalysisSideTab('moves')}
                         >
-                          Ходы ({game.moves.length})
+                          {t('play.tabMoves', { count: game.moves.length })}
                         </button>
                       </div>
 
@@ -930,7 +965,7 @@ export function App() {
                               onClick={game.undoMove}
                               disabled={game.moves.length === 0}
                             >
-                              Отменить ход
+                              {t('common.undo')}
                             </button>
                             <button
                               type="button"
@@ -939,7 +974,7 @@ export function App() {
                                 game.openAnalysis([], game.orientation)
                               }
                             >
-                              Очистить доску
+                              {t('common.clearBoard')}
                             </button>
                           </div>
                         </>
@@ -1004,14 +1039,14 @@ export function App() {
               >
                 <div className="panel-header" style={{ marginBlockEnd: 10 }}>
                   <h1 id="review-summary-title" className="dialog-title">
-                    Сводка партии
+                    {t('play.summaryTitle')}
                   </h1>
                   <button
                     type="button"
                     className="btn btn-secondary btn-xs"
                     onClick={() => summaryDialogRef.current?.close()}
                   >
-                    Закрыть
+                    {t('common.close')}
                   </button>
                 </div>
 

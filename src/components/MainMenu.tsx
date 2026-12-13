@@ -8,12 +8,16 @@ import {
   type BotProfile,
   type BotTierId,
 } from '../engine/bots';
-import {
-  getBotPersonality,
-  type BotBattleSpeed,
-} from '../engine/botPersonality';
-import { MAX_ELO, MIN_ELO, getEloLabel } from '../engine/eloConfig';
+import type { BotBattleSpeed } from '../engine/botPersonality';
+import { MAX_ELO, MIN_ELO } from '../engine/eloConfig';
 import type { GameStatusInfo, PlayerColor, SideChoice } from '../game/types';
+import { useI18n } from '../i18n/I18nContext';
+import {
+  localizeBot,
+  localizeBotCount,
+  localizeEloLabel,
+  localizeTierLabel,
+} from '../i18n/translations';
 import { BotAvatar } from './BotAvatar';
 import { PieceIcon } from './ChessPieces';
 
@@ -60,12 +64,6 @@ interface MainMenuProps {
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'] as const;
 
-function getBotCountLabel(count: number): string {
-  if (count === 1) return '1 бот';
-  if (count >= 2 && count <= 4) return `${count} бота`;
-  return `${count} ботов`;
-}
-
 export function MainMenu({
   arenaMode,
   onChangeArenaMode,
@@ -93,6 +91,7 @@ export function MainMenu({
   onStartBotVsBot,
   onResumeGame,
 }: MainMenuProps) {
+  const { locale, t } = useI18n();
   const [activeSlot, setActiveSlot] = useState<'w' | 'b'>('w');
   const [expandedTiers, setExpandedTiers] = useState<Set<BotTierId>>(
     () => new Set<BotTierId>([selectedBot.tier])
@@ -193,11 +192,13 @@ export function MainMenu({
   };
 
   const isCustomSelected = activeSelectionId === CUSTOM_BOT_ID;
-  const selectedPersonality = getBotPersonality(selectedBot.id);
-  const whitePersonality = getBotPersonality(selectedWhiteBot.id);
-  const blackPersonality = getBotPersonality(selectedBlackBot.id);
+  const selectedLoc = localizeBot(selectedBot, locale);
+  const whiteLoc = localizeBot(selectedWhiteBot, locale);
+  const blackLoc = localizeBot(selectedBlackBot, locale);
+  const activeLoc = localizeBot(activeBot, locale);
 
   const topStageBot = isBattle ? selectedBlackBot : selectedBot;
+  const topStageLoc = isBattle ? blackLoc : selectedLoc;
 
   return (
     <div className="bots-workspace">
@@ -210,7 +211,7 @@ export function MainMenu({
                 className="banner-bot-avatar"
               />
               <div className="player-name-row">
-                <span className="player-name">{topStageBot.name}</span>
+                <span className="player-name">{topStageLoc.name}</span>
                 <span className="elo-inline">({topStageBot.elo})</span>
               </div>
             </div>
@@ -250,7 +251,7 @@ export function MainMenu({
                     className="banner-bot-avatar"
                   />
                   <div className="player-name-row">
-                    <span className="player-name">{selectedWhiteBot.name}</span>
+                    <span className="player-name">{whiteLoc.name}</span>
                     <span className="elo-inline">({selectedWhiteBot.elo})</span>
                   </div>
                 </>
@@ -261,7 +262,7 @@ export function MainMenu({
                       boardOrientation === 'w' ? 'is-white' : 'is-black'
                     }`}
                   />
-                  <span className="player-name">Вы</span>
+                  <span className="player-name">{t('common.you')}</span>
                 </>
               )}
             </div>
@@ -269,28 +270,28 @@ export function MainMenu({
         </div>
       </div>
 
-      <aside className="bots-panel" aria-label="Выбор бота">
+      <aside className="bots-panel" aria-label={t('bots.aria')}>
         <header className="bots-panel-header">
           <div className="bots-header-left">
-            <h1 className="bots-panel-title">Боты</h1>
+            <h1 className="bots-panel-title">{t('bots.title')}</h1>
             <div
               className="bots-mode-switch"
               role="group"
-              aria-label="Режим игры с ботами"
+              aria-label={t('bots.modeAria')}
             >
               <button
                 type="button"
                 className={`bots-mode-btn ${!isBattle ? 'is-active' : ''}`}
                 onClick={() => onChangeArenaMode('vs-bot')}
               >
-                vs Бот
+                {t('bots.modeVsBot')}
               </button>
               <button
                 type="button"
                 className={`bots-mode-btn ${isBattle ? 'is-active' : ''}`}
                 onClick={() => onChangeArenaMode('bot-vs-bot')}
               >
-                Бот vs Бот
+                {t('bots.modeBattle')}
               </button>
             </div>
           </div>
@@ -300,7 +301,7 @@ export function MainMenu({
               className="btn btn-secondary btn-xs"
               onClick={onResumeGame}
             >
-              К партии ({activeBot.name}) →
+              {t('bots.toGame', { name: activeLoc.name })}
             </button>
           )}
         </header>
@@ -312,18 +313,18 @@ export function MainMenu({
                 avatar={selectedBot.avatar}
                 className="bot-hero-avatar"
               />
-              <div className="speech-bubble">{selectedBot.quote}</div>
+              <div className="speech-bubble">{selectedLoc.quote}</div>
             </div>
 
             <div className="bot-hero-meta">
               <div className="bot-hero-name-row">
-                <span className="bot-hero-name">{selectedBot.name}</span>
+                <span className="bot-hero-name">{selectedLoc.name}</span>
                 <span className="bot-hero-elo">{selectedBot.elo}</span>
-                <span className="bot-style-tag">{selectedPersonality.styleName}</span>
+                <span className="bot-style-tag">{selectedLoc.styleName}</span>
               </div>
-              <p className="bot-hero-bio">{selectedBot.bio}</p>
+              <p className="bot-hero-bio">{selectedLoc.bio}</p>
               <div className="bot-trait-chips">
-                {selectedPersonality.traits.map((trait) => (
+                {selectedLoc.traits.map((trait) => (
                   <span key={trait} className="bot-trait-chip">
                     {trait}
                   </span>
@@ -340,7 +341,7 @@ export function MainMenu({
             >
               <span className="battle-slot-side">
                 <span className="color-swatch is-white" aria-hidden="true" />
-                Белые
+                {t('common.white')}
               </span>
               <div className="battle-slot-body">
                 <BotAvatar
@@ -348,9 +349,9 @@ export function MainMenu({
                   className="battle-slot-avatar"
                 />
                 <div className="battle-slot-info">
-                  <span className="battle-slot-name">{selectedWhiteBot.name}</span>
+                  <span className="battle-slot-name">{whiteLoc.name}</span>
                   <span className="battle-slot-elo">
-                    {selectedWhiteBot.elo} · {whitePersonality.traits[0]}
+                    {selectedWhiteBot.elo} · {whiteLoc.traits[0]}
                   </span>
                 </div>
               </div>
@@ -360,8 +361,8 @@ export function MainMenu({
               type="button"
               className="btn btn-icon battle-swap-btn"
               onClick={onSwapBattleBots}
-              title="Поменять стороны"
-              aria-label="Поменять стороны ботов"
+              title={t('bots.swapSides')}
+              aria-label={t('bots.swapSides')}
             >
               ⇄
             </button>
@@ -373,7 +374,7 @@ export function MainMenu({
             >
               <span className="battle-slot-side">
                 <span className="color-swatch is-black" aria-hidden="true" />
-                Чёрные
+                {t('common.black')}
               </span>
               <div className="battle-slot-body">
                 <BotAvatar
@@ -381,9 +382,9 @@ export function MainMenu({
                   className="battle-slot-avatar"
                 />
                 <div className="battle-slot-info">
-                  <span className="battle-slot-name">{selectedBlackBot.name}</span>
+                  <span className="battle-slot-name">{blackLoc.name}</span>
                   <span className="battle-slot-elo">
-                    {selectedBlackBot.elo} · {blackPersonality.traits[0]}
+                    {selectedBlackBot.elo} · {blackLoc.traits[0]}
                   </span>
                 </div>
               </div>
@@ -392,9 +393,14 @@ export function MainMenu({
         )}
 
         <div className="featured-bots-section">
-          <div className="featured-bots-row" role="group" aria-label="Популярные боты">
+          <div
+            className="featured-bots-row"
+            role="group"
+            aria-label={t('bots.featuredAria')}
+          >
             {featuredBots.map((bot) => {
               const isSelected = activeSelectionId === bot.id;
+              const botLoc = localizeBot(bot, locale);
               return (
                 <button
                   key={bot.id}
@@ -403,7 +409,7 @@ export function MainMenu({
                     isSelected ? 'is-selected' : ''
                   }`}
                   onClick={() => handleSelectBot(bot)}
-                  title={`${bot.name} (${bot.elo})`}
+                  title={`${botLoc.name} (${bot.elo})`}
                 >
                   <BotAvatar
                     avatar={bot.avatar}
@@ -419,8 +425,10 @@ export function MainMenu({
         <div className="bots-accordion-scroll">
           <div className="bots-section-caption">
             {isBattle
-              ? `Выбор для ${activeSlot === 'w' ? 'белых' : 'чёрных'}`
-              : 'Все боты'}
+              ? activeSlot === 'w'
+                ? t('bots.pickForWhite')
+                : t('bots.pickForBlack')
+              : t('bots.allBots')}
           </div>
 
           <div className="bot-accordion">
@@ -441,9 +449,11 @@ export function MainMenu({
                       avatar={repBot.avatar}
                       className="tier-rep-avatar"
                     />
-                    <span className="tier-title">{tier.label}</span>
+                    <span className="tier-title">
+                      {localizeTierLabel(tier.id, locale)}
+                    </span>
                     <span className="tier-count">
-                      {getBotCountLabel(botsInTier.length)}
+                      {localizeBotCount(botsInTier.length, locale)}
                     </span>
                     <span className="tier-chevron" aria-hidden="true">
                       {isExpanded ? '▾' : '▸'}
@@ -454,7 +464,7 @@ export function MainMenu({
                     <div className="tier-bots-list">
                       {botsInTier.map((bot) => {
                         const isSelected = activeSelectionId === bot.id;
-                        const botStyle = getBotPersonality(bot.id).styleName;
+                        const botLoc = localizeBot(bot, locale);
                         return (
                           <button
                             key={bot.id}
@@ -469,9 +479,9 @@ export function MainMenu({
                               className="bot-row-avatar"
                             />
                             <div className="bot-row-info">
-                              <span className="bot-row-name">{bot.name}</span>
+                              <span className="bot-row-name">{botLoc.name}</span>
                               <span className="bot-row-bio">
-                                {botStyle} · {bot.bio}
+                                {botLoc.styleName} · {botLoc.bio}
                               </span>
                             </div>
                             <span className="bot-row-elo">{bot.elo}</span>
@@ -492,10 +502,8 @@ export function MainMenu({
               >
                 <BotAvatar avatar="custom" className="bot-row-avatar" />
                 <div className="bot-row-info">
-                  <span className="bot-row-name">Свой рейтинг</span>
-                  <span className="bot-row-bio">
-                    Точная настройка от 300 до 3000 Эло
-                  </span>
+                  <span className="bot-row-name">{t('bots.customTitle')}</span>
+                  <span className="bot-row-bio">{t('bots.customBio')}</span>
                 </div>
                 <span className="bot-row-elo">{customElo}</span>
               </button>
@@ -504,7 +512,7 @@ export function MainMenu({
                 <div className="custom-elo-drawer">
                   <div className="elo-readout-row">
                     <span className="elo-tier-label">
-                      {getEloLabel(customElo)}
+                      {localizeEloLabel(customElo, locale)}
                     </span>
                     <span className="elo-numeral elo-numeral-sm">
                       {customElo}
@@ -516,7 +524,7 @@ export function MainMenu({
                     max={MAX_ELO}
                     step={25}
                     value={customElo}
-                    aria-label="Свой рейтинг Эло"
+                    aria-label={t('bots.customSliderAria')}
                     className="elo-slider"
                     onChange={(e) => onChangeCustomElo(Number(e.target.value))}
                   />
@@ -536,11 +544,11 @@ export function MainMenu({
           {!isBattle ? (
             <>
               <div className="bots-side-bar">
-                <span className="field-label">Сторона</span>
+                <span className="field-label">{t('bots.sideLabel')}</span>
                 <div
                   className="side-icon-picker"
                   role="group"
-                  aria-label="Цвет фигур"
+                  aria-label={t('home.sideAria')}
                 >
                   <button
                     type="button"
@@ -548,8 +556,8 @@ export function MainMenu({
                       sideChoice === 'w' ? 'is-selected' : ''
                     }`}
                     onClick={() => onChangeSideChoice('w')}
-                    title="Играть белыми"
-                    aria-label="Играть белыми"
+                    title={t('bots.playWhite')}
+                    aria-label={t('bots.playWhite')}
                   >
                     <PieceIcon color="w" type="k" className="side-icon-svg" />
                   </button>
@@ -559,8 +567,8 @@ export function MainMenu({
                       sideChoice === 'random' ? 'is-selected' : ''
                     }`}
                     onClick={() => onChangeSideChoice('random')}
-                    title="Случайный цвет"
-                    aria-label="Случайный цвет"
+                    title={t('common.randomFull')}
+                    aria-label={t('common.randomFull')}
                   >
                     <span className="side-random-q">?</span>
                   </button>
@@ -570,8 +578,8 @@ export function MainMenu({
                       sideChoice === 'b' ? 'is-selected' : ''
                     }`}
                     onClick={() => onChangeSideChoice('b')}
-                    title="Играть чёрными"
-                    aria-label="Играть чёрными"
+                    title={t('bots.playBlack')}
+                    aria-label={t('bots.playBlack')}
                   >
                     <PieceIcon color="b" type="k" className="side-icon-svg" />
                   </button>
@@ -583,17 +591,19 @@ export function MainMenu({
                 className="btn btn-primary btn-full bots-play-cta"
                 onClick={onStartGame}
               >
-                Играть
+                {t('bots.startPlay')}
               </button>
             </>
           ) : (
             <>
               <div className="bots-side-bar">
-                <span className="field-label">Темп битвы</span>
+                <span className="field-label">
+                  {t('bots.battleSpeedLabel')}
+                </span>
                 <div
                   className="segmented-control battle-speed-picker"
                   role="group"
-                  aria-label="Темп битвы ботов"
+                  aria-label={t('bots.battleSpeedAria')}
                 >
                   {SPEED_OPTIONS.map((opt) => (
                     <button
@@ -615,7 +625,10 @@ export function MainMenu({
                 className="btn btn-primary btn-full bots-play-cta"
                 onClick={onStartBotVsBot}
               >
-                Битва: {selectedWhiteBot.name} vs {selectedBlackBot.name}
+                {t('bots.startBattle', {
+                  white: whiteLoc.name,
+                  black: blackLoc.name,
+                })}
               </button>
             </>
           )}

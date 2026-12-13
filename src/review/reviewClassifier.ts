@@ -1,6 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { DEFAULT_POSITION, evalToWhitePercent } from '../game/chessHelpers';
 import type { EvalScore, MoveRecord, PlayerColor } from '../game/types';
+import type { Locale } from '../i18n/types';
 import { explainReviewedMove, pvToSanLine } from './coachExplainer';
 
 export type MoveClassification =
@@ -152,7 +153,8 @@ function emptyCounts(): Record<MoveClassification, number> {
 
 export function buildGameReviewReport(
   moves: MoveRecord[],
-  positionAnalyses: PositionAnalysis[]
+  positionAnalyses: PositionAnalysis[],
+  locale: Locale = 'ru'
 ): GameReviewReport {
   if (positionAnalyses.length < moves.length + 1) {
     throw new Error(
@@ -225,6 +227,7 @@ export function buildGameReviewReport(
       bestMoveUci: before.bestMoveUci,
       bestMoveSan,
       refutationPv,
+      locale,
     });
 
     const reviewed: ReviewedMove = {

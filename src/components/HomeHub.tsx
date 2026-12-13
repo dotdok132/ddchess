@@ -1,12 +1,19 @@
 import { useMemo, useState } from 'react';
 import { DEFAULT_POSITION } from 'chess.js';
 import { BOT_ROSTER, type BotProfile } from '../engine/bots';
-import { getBotPersonality } from '../engine/botPersonality';
 import type { SavedGameRecord } from '../game/gameStorage';
 import type { ChessPuzzle, PuzzleProgress } from '../game/puzzles';
 import type { GameStatusInfo, MoveRecord, PlayerColor, SideChoice } from '../game/types';
 import type { GameMode } from '../game/useChessGame';
+import { useI18n } from '../i18n/I18nContext';
+import {
+  localizeBot,
+  localizeGameStatus,
+  localizePuzzle,
+  type TranslationKey,
+} from '../i18n/translations';
 import { BotAvatar } from './BotAvatar';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { MiniBoardPreview } from './MiniBoardPreview';
 
 interface HomeHubProps {
@@ -35,10 +42,10 @@ interface HomeHubProps {
   onOpenAnalysis: (moves?: MoveRecord[], orientation?: PlayerColor) => void;
 }
 
-const SIDE_OPTIONS: Array<{ value: SideChoice; label: string }> = [
-  { value: 'w', label: 'Белые' },
-  { value: 'random', label: 'Случ.' },
-  { value: 'b', label: 'Чёрные' },
+const SIDE_OPTIONS: Array<{ value: SideChoice; labelKey: TranslationKey }> = [
+  { value: 'w', labelKey: 'common.white' },
+  { value: 'random', labelKey: 'common.random' },
+  { value: 'b', labelKey: 'common.black' },
 ];
 
 // Classic Sicilian sample position for analysis preview when archive is empty
@@ -70,6 +77,7 @@ export function HomeHub({
   onOpenPuzzles,
   onOpenAnalysis,
 }: HomeHubProps) {
+  const { locale, t } = useI18n();
   const initialSpotlightIdx = Math.max(
     0,
     BOT_ROSTER.findIndex((b) => b.id === selectedBot.id)
@@ -80,6 +88,13 @@ export function HomeHub({
 
   const spotlightBot = BOT_ROSTER[spotlightIndex % BOT_ROSTER.length];
   const latestSavedGame = savedGames[0] ?? null;
+
+  const selectedLoc = localizeBot(selectedBot, locale);
+  const activeLoc = localizeBot(activeBot, locale);
+  const whiteLoc = localizeBot(whiteBot, locale);
+  const blackLoc = localizeBot(blackBot, locale);
+  const spotlightLoc = localizeBot(spotlightBot, locale);
+  const dailyPuzzleLoc = localizePuzzle(dailyPuzzle, locale);
 
   const puzzleOrientation: PlayerColor = useMemo(() => {
     const parts = dailyPuzzle.fen.split(' ');
@@ -96,42 +111,45 @@ export function HomeHub({
 
   const activeTitlePrefix =
     gameMode === 'bot-vs-bot'
-      ? `${whiteBot.name} vs ${blackBot.name}`
-      : activeBot.name;
+      ? `${whiteLoc.name} vs ${blackLoc.name}`
+      : activeLoc.name;
 
   const activeCardCaption = hasActiveGame
     ? activeStatus.status !== 'playing'
-      ? `${activeTitlePrefix} · ${activeStatus.label}`
-      : `${activeTitlePrefix} · ход ${Math.max(1, Math.ceil(activeMovesCount / 2))}`
-    : `${selectedBot.name} (${selectedBot.elo})`;
-
-  const spotlightTraits = getBotPersonality(spotlightBot.id).traits;
+      ? `${activeTitlePrefix} · ${localizeGameStatus(activeStatus, locale)}`
+      : `${activeTitlePrefix} · ${t('home.moveNumber', {
+          n: Math.max(1, Math.ceil(activeMovesCount / 2)),
+        })}`
+    : `${selectedLoc.name} (${selectedBot.elo})`;
 
   return (
     <div className="hub-container">
       <header className="hub-topbar">
         <div className="hub-topbar-left">
-          <h1 className="hub-title">Главная</h1>
+          <h1 className="hub-title">{t('home.title')}</h1>
         </div>
-        <div className="hub-stats-row">
-          <span className="hub-stat-item">
-            Задачи: <strong>{puzzleProgress.solvedIds.length}</strong> /{' '}
-            {totalPuzzles}
-          </span>
-          <span className="hub-stat-sep">·</span>
-          <span className="hub-stat-item">
-            Серия: <strong>{puzzleProgress.streak}</strong>
-          </span>
+        <div className="hub-topbar-right">
+          <div className="hub-stats-row">
+            <span className="hub-stat-item">
+              {t('home.puzzlesLabel')}:{' '}
+              <strong>{puzzleProgress.solvedIds.length}</strong> / {totalPuzzles}
+            </span>
+            <span className="hub-stat-sep">·</span>
+            <span className="hub-stat-item">
+              {t('home.streakLabel')}: <strong>{puzzleProgress.streak}</strong>
+            </span>
+          </div>
+          <LanguageSwitcher compact />
         </div>
       </header>
 
-      <section className="hub-hero-panel" aria-label="Быстрый старт">
+      <section className="hub-hero-panel" aria-label={t('home.quickStartAria')}>
         <div className="hub-actions-col">
           <div className="hub-quick-side">
             <div
               className="segmented-control"
               role="group"
-              aria-label="Цвет фигур"
+              aria-label={t('home.sideAria')}
             >
               {SIDE_OPTIONS.map((opt) => (
                 <button
@@ -142,7 +160,7 @@ export function HomeHub({
                   }`}
                   onClick={() => onChangeSideChoice(opt.value)}
                 >
-                  {opt.label}
+                  {t(opt.labelKey)}
                 </button>
               ))}
             </div>
@@ -152,7 +170,7 @@ export function HomeHub({
               className="btn btn-primary btn-full hub-primary-cta"
               onClick={() => onQuickPlayBot(selectedBot)}
             >
-              Играть с ботом
+              {t('home.playBot')}
             </button>
           </div>
 
@@ -163,7 +181,7 @@ export function HomeHub({
                 className="hub-stack-btn is-resume"
                 onClick={onResumeGame}
               >
-                <span>Продолжить партию</span>
+                <span>{t('home.resumeGame')}</span>
                 <span className="hub-stack-meta">{activeTitlePrefix}</span>
               </button>
             )}
@@ -172,9 +190,9 @@ export function HomeHub({
               className="hub-stack-btn"
               onClick={onOpenBots}
             >
-              <span>Выбрать бота</span>
+              <span>{t('home.chooseBot')}</span>
               <span className="hub-stack-meta">
-                {selectedBot.name} · {selectedBot.elo}
+                {selectedLoc.name} · {selectedBot.elo}
               </span>
             </button>
             <button
@@ -182,23 +200,23 @@ export function HomeHub({
               className="hub-stack-btn"
               onClick={onOpenBotArena}
             >
-              <span>Битва ботов</span>
-              <span className="hub-stack-meta">Бот vs Бот</span>
+              <span>{t('home.botArena')}</span>
+              <span className="hub-stack-meta">{t('home.botArenaMeta')}</span>
             </button>
             <button
               type="button"
               className="hub-stack-btn"
               onClick={onStartLocal2P}
             >
-              <span>Вдвоём за доской</span>
-              <span className="hub-stack-meta">Офлайн 1 на 1</span>
+              <span>{t('home.local2p')}</span>
+              <span className="hub-stack-meta">{t('home.local2pMeta')}</span>
             </button>
             <button
               type="button"
               className="hub-stack-btn"
               onClick={() => onOpenAnalysis()}
             >
-              <span>Анализ позиции</span>
+              <span>{t('home.analysis')}</span>
               <span className="hub-stack-meta">Stockfish 19</span>
             </button>
           </div>
@@ -212,7 +230,7 @@ export function HomeHub({
           />
           <div className="hub-mode-meta">
             <span className="hub-mode-kicker">
-              {hasActiveGame ? 'Текущая партия' : 'Быстрая партия'}
+              {hasActiveGame ? t('home.currentGame') : t('home.quickGame')}
             </span>
             <span className="hub-mode-title">{activeCardCaption}</span>
           </div>
@@ -223,7 +241,7 @@ export function HomeHub({
               hasActiveGame ? onResumeGame() : onQuickPlayBot(selectedBot)
             }
           >
-            {hasActiveGame ? 'Продолжить' : 'Начать партию'}
+            {hasActiveGame ? t('home.continue') : t('home.startGame')}
           </button>
         </article>
 
@@ -235,16 +253,16 @@ export function HomeHub({
           />
           <div className="hub-mode-meta">
             <span className="hub-mode-kicker">
-              Задача · {dailyPuzzle.rating}
+              {t('home.puzzleKicker', { rating: dailyPuzzle.rating })}
             </span>
-            <span className="hub-mode-title">{dailyPuzzle.title}</span>
+            <span className="hub-mode-title">{dailyPuzzleLoc.title}</span>
           </div>
           <button
             type="button"
             className="btn btn-secondary btn-full"
             onClick={onOpenPuzzles}
           >
-            Решать задачи
+            {t('home.solvePuzzles')}
           </button>
         </article>
 
@@ -255,11 +273,14 @@ export function HomeHub({
             className="hub-mini-board"
           />
           <div className="hub-mode-meta">
-            <span className="hub-mode-kicker">Разбор</span>
+            <span className="hub-mode-kicker">{t('home.reviewKicker')}</span>
             <span className="hub-mode-title">
               {latestSavedGame
-                ? `против ${latestSavedGame.opponentName} (${latestSavedGame.result})`
-                : 'Свободная доска анализа'}
+                ? t('home.vsOpponentResult', {
+                    name: latestSavedGame.opponentName,
+                    result: latestSavedGame.result,
+                  })
+                : t('home.freeAnalysis')}
             </span>
           </div>
           <button
@@ -274,7 +295,7 @@ export function HomeHub({
                 : onOpenAnalysis()
             }
           >
-            Разобрать партию
+            {t('home.reviewGame')}
           </button>
         </article>
       </section>
@@ -282,12 +303,12 @@ export function HomeHub({
       <section className="hub-lower-grid">
         <article className="panel hub-spotlight-panel">
           <header className="panel-header">
-            <h2 className="panel-title">Соперник дня</h2>
+            <h2 className="panel-title">{t('home.spotlightTitle')}</h2>
             <div className="spotlight-nav">
               <button
                 type="button"
                 className="btn btn-icon"
-                aria-label="Предыдущий бот"
+                aria-label={t('home.prevBot')}
                 onClick={() =>
                   setSpotlightIndex(
                     (prev) => (prev - 1 + BOT_ROSTER.length) % BOT_ROSTER.length
@@ -299,7 +320,7 @@ export function HomeHub({
               <button
                 type="button"
                 className="btn btn-icon"
-                aria-label="Следующий бот"
+                aria-label={t('home.nextBot')}
                 onClick={() =>
                   setSpotlightIndex((prev) => (prev + 1) % BOT_ROSTER.length)
                 }
@@ -319,14 +340,14 @@ export function HomeHub({
 
             <div className="spotlight-info">
               <div className="spotlight-name-row">
-                <span className="spotlight-name">{spotlightBot.name}</span>
+                <span className="spotlight-name">{spotlightLoc.name}</span>
                 <span className="elo-numeral elo-numeral-sm">
                   {spotlightBot.elo}
                 </span>
               </div>
-              <p className="spotlight-bio">{spotlightBot.bio}</p>
+              <p className="spotlight-bio">{spotlightLoc.bio}</p>
               <div className="bot-trait-chips">
-                {spotlightTraits.map((trait) => (
+                {spotlightLoc.traits.map((trait) => (
                   <span key={trait} className="bot-trait-chip">
                     {trait}
                   </span>
@@ -339,14 +360,14 @@ export function HomeHub({
                   className="btn btn-primary btn-sm"
                   onClick={() => onQuickPlayBot(spotlightBot)}
                 >
-                  Сыграть
+                  {t('home.play')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={onOpenBots}
                 >
-                  Все боты
+                  {t('home.allBots')}
                 </button>
               </div>
             </div>
@@ -356,15 +377,13 @@ export function HomeHub({
         <article className="panel hub-archive-panel">
           <header className="panel-header">
             <h2 className="panel-title">
-              Твои партии {savedGames.length > 0 ? `(${savedGames.length})` : ''}
+              {t('home.yourGames')}{' '}
+              {savedGames.length > 0 ? `(${savedGames.length})` : ''}
             </h2>
           </header>
 
           {savedGames.length === 0 ? (
-            <p className="archive-empty">
-              Завершённые партии сохраняются локально — здесь можно открыть любую
-              из них для разбора со Stockfish.
-            </p>
+            <p className="archive-empty">{t('home.archiveEmpty')}</p>
           ) : (
             <div className="saved-games-list">
               {savedGames.slice(0, 6).map((item) => (
@@ -375,7 +394,8 @@ export function HomeHub({
                       {item.opponentElo ? ` (${item.opponentElo})` : ''}
                     </span>
                     <span className="saved-game-sub">
-                      {item.result} · {Math.ceil(item.moves.length / 2)} ход.
+                      {item.result} · {Math.ceil(item.moves.length / 2)}{' '}
+                      {t('common.movesUnit')}
                     </span>
                   </div>
                   <button
@@ -383,7 +403,7 @@ export function HomeHub({
                     className="btn btn-secondary btn-xs"
                     onClick={() => onOpenAnalysis(item.moves, item.playerColor)}
                   >
-                    Разбор
+                    {t('home.reviewBtn')}
                   </button>
                 </div>
               ))}

@@ -1,4 +1,9 @@
 import { formatEvalText } from '../game/chessHelpers';
+import { useI18n } from '../i18n/I18nContext';
+import {
+  localizeClassification,
+  type TranslationKey,
+} from '../i18n/translations';
 import {
   CLASSIFICATION_META,
   type GameReviewReport,
@@ -20,32 +25,32 @@ interface GameReviewPanelProps {
 }
 
 const SUMMARY_ROWS: Array<{
-  label: string;
+  labelKey: TranslationKey;
   keys: MoveClassification[];
   color: string;
 }> = [
   {
-    label: 'Отличные / Лучшие',
+    labelKey: 'review.sumGreatBest',
     keys: ['great', 'best'],
     color: CLASSIFICATION_META.best.color,
   },
   {
-    label: 'Сильные / Хорошие',
+    labelKey: 'review.sumStrongGood',
     keys: ['excellent', 'good'],
     color: CLASSIFICATION_META.excellent.color,
   },
   {
-    label: 'Неточности',
+    labelKey: 'review.sumInaccuracy',
     keys: ['inaccuracy'],
     color: CLASSIFICATION_META.inaccuracy.color,
   },
   {
-    label: 'Ошибки',
+    labelKey: 'review.sumMistake',
     keys: ['mistake'],
     color: CLASSIFICATION_META.mistake.color,
   },
   {
-    label: 'Зевки',
+    labelKey: 'review.sumBlunder',
     keys: ['blunder'],
     color: CLASSIFICATION_META.blunder.color,
   },
@@ -70,6 +75,7 @@ export function GameReviewPanel({
   onCancelReview,
   onSelectPly,
 }: GameReviewPanelProps) {
+  const { locale, t } = useI18n();
   const currentMove =
     report && viewIndex > 0 ? report.moves[viewIndex - 1] ?? null : null;
 
@@ -90,31 +96,29 @@ export function GameReviewPanel({
         : 0;
 
     return (
-      <section className="panel review-panel" aria-label="Гейм Ревью">
+      <section className="panel review-panel" aria-label={t('review.title')}>
         <header className="panel-header">
-          <h2 className="panel-title">Гейм Ревью</h2>
+          <h2 className="panel-title">{t('review.title')}</h2>
           <span className="ply-counter">
             {progress.done} / {progress.total}
           </span>
         </header>
 
-        <div className="review-progress-track" aria-label="Прогресс анализа">
+        <div className="review-progress-track" aria-label={t('review.progressAria')}>
           <div
             className="review-progress-fill"
             style={{ inlineSize: `${pct}%` }}
           />
         </div>
 
-        <p className="opponent-bio">
-          Stockfish 19 разбирает каждый ход локально…
-        </p>
+        <p className="opponent-bio">{t('review.runningHint')}</p>
 
         <button
           type="button"
           className="btn btn-secondary btn-full"
           onClick={onCancelReview}
         >
-          Отменить
+          {t('common.cancel')}
         </button>
       </section>
     );
@@ -122,18 +126,18 @@ export function GameReviewPanel({
 
   if (status === 'error') {
     return (
-      <section className="panel review-panel" aria-label="Гейм Ревью">
+      <section className="panel review-panel" aria-label={t('review.title')}>
         <header className="panel-header">
-          <h2 className="panel-title">Гейм Ревью</h2>
+          <h2 className="panel-title">{t('review.title')}</h2>
         </header>
-        <p className="opponent-bio">{error ?? 'Не удалось выполнить разбор.'}</p>
+        <p className="opponent-bio">{error ?? t('review.errorFallback')}</p>
         <button
           type="button"
           className="btn btn-primary btn-full"
           onClick={onStartReview}
           disabled={movesCount === 0}
         >
-          Повторить
+          {t('common.retry')}
         </button>
       </section>
     );
@@ -141,14 +145,14 @@ export function GameReviewPanel({
 
   if (!report) {
     return (
-      <section className="panel review-panel" aria-label="Гейм Ревью">
+      <section className="panel review-panel" aria-label={t('review.title')}>
         <header className="panel-header">
-          <h2 className="panel-title">Гейм Ревью</h2>
+          <h2 className="panel-title">{t('review.title')}</h2>
         </header>
         <p className="opponent-bio">
           {bestLine.length > 0
-            ? `Лучшая линия: ${bestLine.slice(0, 5).join(' ')}`
-            : 'Оценка точности белых и чёрных, график преимущества, поиск ошибок, зевков и пояснения тренера.'}
+            ? t('play.bestLinePrefix', { line: bestLine.slice(0, 5).join(' ') })
+            : t('review.idleDesc')}
         </p>
         <button
           type="button"
@@ -156,7 +160,7 @@ export function GameReviewPanel({
           onClick={onStartReview}
           disabled={movesCount === 0}
         >
-          Запустить Гейм Ревью
+          {t('review.startBtn')}
         </button>
       </section>
     );
@@ -168,27 +172,27 @@ export function GameReviewPanel({
   const moveNumber = currentMove ? Math.ceil(currentMove.ply / 2) : 0;
 
   return (
-    <section className="panel review-panel" aria-label="Гейм Ревью">
+    <section className="panel review-panel" aria-label={t('review.title')}>
       <header className="panel-header">
-        <h2 className="panel-title">Гейм Ревью</h2>
+        <h2 className="panel-title">{t('review.title')}</h2>
         <button
           type="button"
           className="btn btn-secondary btn-xs"
           onClick={onStartReview}
         >
-          Пересчитать
+          {t('review.recalcBtn')}
         </button>
       </header>
 
       <div className="accuracy-grid">
         <div className="accuracy-card is-white">
-          <span className="accuracy-side">Белые</span>
+          <span className="accuracy-side">{t('common.white')}</span>
           <span className="accuracy-value">
             {report.white.accuracy.toFixed(1)}%
           </span>
         </div>
         <div className="accuracy-card is-black">
-          <span className="accuracy-side">Чёрные</span>
+          <span className="accuracy-side">{t('common.black')}</span>
           <span className="accuracy-value">
             {report.black.accuracy.toFixed(1)}%
           </span>
@@ -213,7 +217,8 @@ export function GameReviewPanel({
             <span className="verdict-title">
               {moveNumber}
               {currentMove.color === 'w' ? '. ' : '... '}
-              {currentMove.san} · {moveMeta.label}
+              {currentMove.san} ·{' '}
+              {localizeClassification(currentMove.classification, locale)}
             </span>
             <span className="verdict-eval">
               {formatEvalText(currentMove.evalBefore)} →{' '}
@@ -227,21 +232,21 @@ export function GameReviewPanel({
             <div className="verdict-details">
               {currentMove.bestMoveSan && (
                 <p className="verdict-best">
-                  Лучший ход: <strong>{currentMove.bestMoveSan}</strong>
+                  {t('review.bestMove')} <strong>{currentMove.bestMoveSan}</strong>
                 </p>
               )}
               {currentMove.refutationSanLine.length > 0 && (
                 <p className="verdict-refutation">
-                  Ответ: {currentMove.refutationSanLine.join(' ')}
+                  {t('review.refutation', {
+                    line: currentMove.refutationSanLine.join(' '),
+                  })}
                 </p>
               )}
             </div>
           )}
         </div>
       ) : (
-        <p className="verdict-placeholder">
-          Выберите ход в бланке или на графике, чтобы увидеть разбор.
-        </p>
+        <p className="verdict-placeholder">{t('review.placeholder')}</p>
       )}
 
       <button
@@ -251,13 +256,13 @@ export function GameReviewPanel({
         disabled={keyMoments.length === 0}
       >
         {keyMoments.length > 0
-          ? `Ключевой момент (${keyMoments.length}) →`
-          : 'Ошибок и зевков не найдено'}
+          ? t('review.nextKeyMoment', { count: keyMoments.length })
+          : t('review.noErrors')}
       </button>
 
       <div className="review-counts-table">
         {SUMMARY_ROWS.map((row) => (
-          <div key={row.label} className="review-count-row">
+          <div key={row.labelKey} className="review-count-row">
             <span className="review-count-num">
               {sumCounts(report.white.counts, row.keys)}
             </span>
@@ -266,7 +271,7 @@ export function GameReviewPanel({
                 className="review-count-dot"
                 style={{ backgroundColor: row.color }}
               />
-              {row.label}
+              {t(row.labelKey)}
             </span>
             <span className="review-count-num">
               {sumCounts(report.black.counts, row.keys)}

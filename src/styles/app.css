@@ -1350,6 +1350,52 @@ dialog::backdrop {
   background: var(--accent);
 }
 
+.nav-lang-wrap {
+  padding-inline: 2px;
+}
+
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: 100%;
+  padding: 5px 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+
+.lang-switcher.is-compact {
+  inline-size: auto;
+  padding: 4px 7px;
+}
+
+.lang-icon-svg {
+  inline-size: 15px;
+  block-size: 15px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.lang-select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.lang-select option {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
 .nav-footer {
   display: flex;
   align-items: center;
@@ -1395,11 +1441,19 @@ dialog::backdrop {
 
 .hub-topbar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   padding-block-end: 10px;
   border-block-end: 1px solid var(--border-subtle);
+}
+
+.hub-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .hub-title {
@@ -2586,6 +2640,7 @@ dialog::backdrop {
   }
 
   .nav-brand-block,
+  .nav-lang-wrap,
   .nav-footer {
     display: none;
   }

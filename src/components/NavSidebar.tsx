@@ -1,3 +1,7 @@
+import { useI18n } from '../i18n/I18nContext';
+import type { TranslationKey } from '../i18n/translations';
+import { LanguageSwitcher } from './LanguageSwitcher';
+
 export type AppTab = 'home' | 'bots' | 'play' | 'puzzles' | 'analysis';
 
 interface NavSidebarProps {
@@ -8,12 +12,12 @@ interface NavSidebarProps {
   onSelectTab: (tab: AppTab) => void;
 }
 
-const NAV_ITEMS: Array<{ id: AppTab; label: string }> = [
-  { id: 'home', label: 'Главная' },
-  { id: 'bots', label: 'Боты' },
-  { id: 'play', label: 'Партия' },
-  { id: 'puzzles', label: 'Задачи' },
-  { id: 'analysis', label: 'Анализ' },
+const NAV_ITEMS: Array<{ id: AppTab; labelKey: TranslationKey }> = [
+  { id: 'home', labelKey: 'nav.home' },
+  { id: 'bots', labelKey: 'nav.bots' },
+  { id: 'play', labelKey: 'nav.play' },
+  { id: 'puzzles', labelKey: 'nav.puzzles' },
+  { id: 'analysis', labelKey: 'nav.analysis' },
 ];
 
 function NavIcon({ id }: { id: AppTab }) {
@@ -84,14 +88,16 @@ export function NavSidebar({
   engineError,
   onSelectTab,
 }: NavSidebarProps) {
+  const { t } = useI18n();
+
   const engineLabel = engineError
-    ? 'Ошибка движка'
+    ? t('nav.engineError')
     : engineReady
       ? 'Stockfish 19'
-      : 'Загрузка…';
+      : t('nav.engineLoading');
 
   return (
-    <nav className="nav-sidebar" aria-label="Разделы">
+    <nav className="nav-sidebar" aria-label={t('nav.aria')}>
       <div className="nav-brand-block">
         <button
           type="button"
@@ -114,13 +120,20 @@ export function NavSidebar({
               onClick={() => onSelectTab(item.id)}
             >
               <NavIcon id={item.id} />
-              <span className="nav-item-label">{item.label}</span>
+              <span className="nav-item-label">{t(item.labelKey)}</span>
               {item.id === 'play' && hasActiveGame && (
-                <span className="nav-live-dot" aria-label="Активная партия" />
+                <span
+                  className="nav-live-dot"
+                  aria-label={t('nav.activeGame')}
+                />
               )}
             </button>
           );
         })}
+      </div>
+
+      <div className="nav-lang-wrap">
+        <LanguageSwitcher />
       </div>
 
       <div className="nav-footer">

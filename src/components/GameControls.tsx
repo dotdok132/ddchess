@@ -1,9 +1,8 @@
 import type { BotProfile } from '../engine/bots';
-import {
-  getBotPersonality,
-  type BotBattleSpeed,
-} from '../engine/botPersonality';
+import type { BotBattleSpeed } from '../engine/botPersonality';
 import type { GameMode } from '../game/useChessGame';
+import { useI18n } from '../i18n/I18nContext';
+import { localizeBot } from '../i18n/translations';
 import { BotAvatar } from './BotAvatar';
 
 interface GameControlsProps {
@@ -45,23 +44,26 @@ export function GameControls({
   onRematch,
   onChangeOpponent,
 }: GameControlsProps) {
-  const activeTraits = getBotPersonality(activeBot.id).traits;
+  const { locale, t } = useI18n();
+  const activeLoc = localizeBot(activeBot, locale);
+  const whiteLoc = localizeBot(whiteBot, locale);
+  const blackLoc = localizeBot(blackBot, locale);
 
   return (
-    <section className="panel controls-panel" aria-label="Управление партией">
+    <section className="panel controls-panel" aria-label={t('play.controlsAria')}>
       {gameMode === 'bot' && (
         <div className="opponent-card">
           <BotAvatar avatar={activeBot.avatar} className="opponent-avatar" />
           <div className="opponent-meta">
             <div className="opponent-name-row">
-              <span className="opponent-name">{activeBot.name}</span>
+              <span className="opponent-name">{activeLoc.name}</span>
               <span className="elo-numeral elo-numeral-sm">
                 {activeBot.elo}
               </span>
             </div>
-            <p className="opponent-bio">{activeBot.bio}</p>
+            <p className="opponent-bio">{activeLoc.bio}</p>
             <div className="bot-trait-chips">
-              {activeTraits.map((trait) => (
+              {activeLoc.traits.map((trait) => (
                 <span key={trait} className="bot-trait-chip">
                   {trait}
                 </span>
@@ -77,9 +79,9 @@ export function GameControls({
             <div className="battle-versus-side">
               <BotAvatar avatar={whiteBot.avatar} className="banner-bot-avatar" />
               <div className="battle-versus-meta">
-                <span className="battle-versus-name">{whiteBot.name}</span>
+                <span className="battle-versus-name">{whiteLoc.name}</span>
                 <span className="battle-versus-sub">
-                  Белые · {whiteBot.elo}
+                  {t('common.white')} · {whiteBot.elo}
                 </span>
               </div>
             </div>
@@ -87,9 +89,9 @@ export function GameControls({
             <div className="battle-versus-side">
               <BotAvatar avatar={blackBot.avatar} className="banner-bot-avatar" />
               <div className="battle-versus-meta">
-                <span className="battle-versus-name">{blackBot.name}</span>
+                <span className="battle-versus-name">{blackLoc.name}</span>
                 <span className="battle-versus-sub">
-                  Чёрные · {blackBot.elo}
+                  {t('common.black')} · {blackBot.elo}
                 </span>
               </div>
             </div>
@@ -99,20 +101,18 @@ export function GameControls({
 
       {gameMode === 'local-2p' && (
         <div className="mode-summary-block">
-          <h2 className="panel-title">Вдвоём за доской</h2>
-          <p className="opponent-bio">
-            Передавайте ход на одном устройстве с полной проверкой правил.
-          </p>
+          <h2 className="panel-title">{t('play.twoPlayersTitle')}</h2>
+          <p className="opponent-bio">{t('play.twoPlayersDesc')}</p>
         </div>
       )}
 
       {gameMode === 'analysis' && (
         <div className="mode-summary-block">
-          <h2 className="panel-title">Анализ позиции</h2>
+          <h2 className="panel-title">{t('play.analysisTitle')}</h2>
           <p className="opponent-bio">
             {bestLine.length > 0
-              ? `Лучшая линия: ${bestLine.slice(0, 5).join(' ')}`
-              : 'Двигайте фигуры за обе стороны — Stockfish оценивает каждый ход.'}
+              ? t('play.bestLinePrefix', { line: bestLine.slice(0, 5).join(' ') })
+              : t('play.analysisDesc')}
           </p>
         </div>
       )}
@@ -126,14 +126,14 @@ export function GameControls({
                 className="btn btn-secondary"
                 onClick={onToggleBattlePause}
               >
-                {botBattlePaused ? 'Продолжить' : 'Пауза'}
+                {botBattlePaused ? t('common.resume') : t('common.pause')}
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
                 onClick={onCycleBattleSpeed}
               >
-                Темп: {getSpeedLabel(botBattleSpeed)}
+                {t('common.speed')}: {getSpeedLabel(botBattleSpeed)}
               </button>
             </>
           ) : (
@@ -144,14 +144,14 @@ export function GameControls({
                 onClick={onUndo}
                 disabled={!canUndo}
               >
-                Отменить ход
+                {t('common.undo')}
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
                 onClick={onFlipBoard}
               >
-                Перевернуть
+                {t('common.flip')}
               </button>
             </>
           )}
@@ -163,7 +163,7 @@ export function GameControls({
             className="btn btn-primary"
             onClick={onRematch}
           >
-            {gameMode === 'analysis' ? 'Очистить доску' : 'Реванш'}
+            {gameMode === 'analysis' ? t('common.clearBoard') : t('common.rematch')}
           </button>
           <button
             type="button"
@@ -171,10 +171,10 @@ export function GameControls({
             onClick={onChangeOpponent}
           >
             {gameMode === 'bot-vs-bot'
-              ? 'Настроить битву'
+              ? t('play.changeBattle')
               : gameMode === 'bot'
-                ? 'Сменить бота'
-                : 'Выбор бота'}
+                ? t('play.changeBot')
+                : t('play.chooseBot')}
           </button>
         </div>
       </div>

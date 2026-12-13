@@ -7,6 +7,7 @@ import {
   getTerminalEval,
 } from '../game/chessHelpers';
 import type { EvalScore, MoveRecord } from '../game/types';
+import type { Locale } from '../i18n/types';
 import {
   buildGameReviewReport,
   type GameReviewReport,
@@ -16,7 +17,8 @@ import {
 export async function analyzeGameWithStockfish(
   moves: MoveRecord[],
   onProgress: (completed: number, total: number) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  locale: Locale = 'ru'
 ): Promise<GameReviewReport> {
   if (signal.aborted) {
     throw new DOMException('Game review aborted', 'AbortError');
@@ -104,7 +106,7 @@ export async function analyzeGameWithStockfish(
       onProgress(i + 1, total);
     }
 
-    return buildGameReviewReport(moves, analyses);
+    return buildGameReviewReport(moves, analyses, locale);
   } finally {
     signal.removeEventListener('abort', onAbort);
     client.terminate();

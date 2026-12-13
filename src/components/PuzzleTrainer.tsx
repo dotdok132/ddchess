@@ -7,6 +7,8 @@ import {
   type PuzzleProgress,
 } from '../game/puzzles';
 import type { MoveRecord, PlayerColor, PromotionPiece } from '../game/types';
+import { useI18n } from '../i18n/I18nContext';
+import { localizePuzzle } from '../i18n/translations';
 import { ChessBoard } from './ChessBoard';
 
 interface PuzzleTrainerProps {
@@ -18,6 +20,7 @@ export function PuzzleTrainer({
   progress,
   onProgressChange,
 }: PuzzleTrainerProps) {
+  const { locale, t } = useI18n();
   const initialIdx = useMemo(() => {
     const unsolved = OFFLINE_PUZZLES.findIndex(
       (p) => !progress.solvedIds.includes(p.id)
@@ -163,6 +166,7 @@ export function PuzzleTrainer({
   };
 
   const isSolvedEver = progress.solvedIds.includes(puzzle.id);
+  const puzzleLoc = localizePuzzle(puzzle, locale);
 
   return (
     <div className="puzzle-workspace">
@@ -177,12 +181,12 @@ export function PuzzleTrainer({
             />
             <span>
               {status === 'solved'
-                ? 'Задача решена!'
+                ? t('puzzles.solvedBanner')
                 : status === 'wrong'
-                  ? 'Неверный ход — попробуйте другой'
+                  ? t('puzzles.wrongBanner')
                   : sideToMove === 'w'
-                    ? 'Ход белых — найдите лучший удар'
-                    : 'Ход чёрных — найдите лучший удар'}
+                    ? t('puzzles.whiteToMove')
+                    : t('puzzles.blackToMove')}
             </span>
           </div>
 
@@ -206,16 +210,16 @@ export function PuzzleTrainer({
         <section className="panel">
           <header className="panel-header">
             <div>
-              <h1 className="panel-title">{puzzle.title}</h1>
+              <h1 className="panel-title">{puzzleLoc.title}</h1>
               <p className="elo-tier-label">
-                Рейтинг задачи: {puzzle.rating}
-                {isSolvedEver ? ' · Решено' : ''}
+                {t('puzzles.ratingLine', { rating: puzzle.rating })}
+                {isSolvedEver ? t('puzzles.solvedBadge') : ''}
               </p>
             </div>
             <span className="elo-numeral elo-numeral-sm">{puzzle.rating}</span>
           </header>
 
-          <p className="opponent-bio">{puzzle.description}</p>
+          <p className="opponent-bio">{puzzleLoc.description}</p>
 
           <div className="controls-secondary-row">
             <button
@@ -224,14 +228,14 @@ export function PuzzleTrainer({
               onClick={showHint}
               disabled={status === 'solved'}
             >
-              Подсказка
+              {t('puzzles.hint')}
             </button>
             <button
               type="button"
               className="btn btn-secondary"
               onClick={resetPuzzle}
             >
-              Сбросить
+              {t('puzzles.reset')}
             </button>
           </div>
 
@@ -240,19 +244,23 @@ export function PuzzleTrainer({
             className="btn btn-primary btn-full"
             onClick={nextPuzzle}
           >
-            Следующая задача →
+            {t('puzzles.next')}
           </button>
         </section>
 
         <section className="panel">
           <header className="panel-header">
             <h2 className="panel-title">
-              Каталог ({progress.solvedIds.length}/{OFFLINE_PUZZLES.length})
+              {t('puzzles.catalog', {
+                solved: progress.solvedIds.length,
+                total: OFFLINE_PUZZLES.length,
+              })}
             </h2>
           </header>
           <div className="puzzle-list">
             {OFFLINE_PUZZLES.map((item, idx) => {
               const solved = progress.solvedIds.includes(item.id);
+              const itemLoc = localizePuzzle(item, locale);
               return (
                 <button
                   key={item.id}
@@ -264,7 +272,7 @@ export function PuzzleTrainer({
                 >
                   <span className="puzzle-list-title">
                     {solved ? '✓ ' : ''}
-                    {item.title}
+                    {itemLoc.title}
                   </span>
                   <span className="bot-row-elo">{item.rating}</span>
                 </button>

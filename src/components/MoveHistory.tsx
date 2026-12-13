@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MoveRecord } from '../game/types';
+import { useI18n } from '../i18n/I18nContext';
 
 interface MoveHistoryProps {
   moves: MoveRecord[];
@@ -32,6 +33,7 @@ export function MoveHistory({
   onGoToStart,
   onGoToEnd,
 }: MoveHistoryProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activePlyRef = useRef<HTMLButtonElement | null>(null);
@@ -105,28 +107,28 @@ export function MoveHistory({
   };
 
   return (
-    <section className="panel history-panel" aria-label="История ходов (PGN)">
+    <section className="panel history-panel" aria-label={t('history.aria')}>
       <header className="panel-header">
-        <h2 className="panel-title">Запись партии</h2>
+        <h2 className="panel-title">{t('history.title')}</h2>
         <button
           type="button"
           className="btn btn-secondary btn-xs"
           onClick={handleCopyPgn}
           disabled={moves.length === 0}
         >
-          {copied ? 'Скопировано' : 'PGN'}
+          {copied ? t('history.copied') : 'PGN'}
         </button>
       </header>
 
       {!hidePlaybackBar && (
-        <div className="playback-bar" role="toolbar" aria-label="Навигация по ходам">
+        <div className="playback-bar" role="toolbar" aria-label={t('history.navAria')}>
           <button
             type="button"
             className="btn btn-icon"
             onClick={onGoToStart}
             disabled={viewIndex === 0}
-            aria-label="В начало партии"
-            title="В начало (Home)"
+            aria-label={t('history.goStart')}
+            title={t('history.goStartHint')}
           >
             |&lt;
           </button>
@@ -135,8 +137,8 @@ export function MoveHistory({
             className="btn btn-icon"
             onClick={onStepBack}
             disabled={viewIndex === 0}
-            aria-label="Предыдущий ход"
-            title="Назад (←)"
+            aria-label={t('history.stepBack')}
+            title={t('history.stepBackHint')}
           >
             &lt;
           </button>
@@ -148,8 +150,8 @@ export function MoveHistory({
             className="btn btn-icon"
             onClick={onStepForward}
             disabled={viewIndex === moves.length}
-            aria-label="Следующий ход"
-            title="Вперёд (→)"
+            aria-label={t('history.stepForward')}
+            title={t('history.stepForwardHint')}
           >
             &gt;
           </button>
@@ -158,8 +160,8 @@ export function MoveHistory({
             className="btn btn-icon"
             onClick={onGoToEnd}
             disabled={viewIndex === moves.length}
-            aria-label="К последнему ходу"
-            title="В конец (End)"
+            aria-label={t('history.goEnd')}
+            title={t('history.goEndHint')}
           >
             &gt;|
           </button>

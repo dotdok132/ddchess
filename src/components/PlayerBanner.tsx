@@ -1,5 +1,6 @@
 import type { BotAvatarId } from '../engine/bots';
 import type { PieceType, PlayerColor } from '../game/types';
+import { useI18n } from '../i18n/I18nContext';
 import { BotAvatar } from './BotAvatar';
 import { PieceIcon } from './ChessPieces';
 
@@ -26,6 +27,7 @@ export function PlayerBanner({
   capturedPieces,
   materialAdvantage,
 }: PlayerBannerProps) {
+  const { t } = useI18n();
   const capturedColor: PlayerColor = color === 'w' ? 'b' : 'w';
 
   return (
@@ -47,7 +49,7 @@ export function PlayerBanner({
             )}
             {isThinking && (
               <span className="thinking-note" aria-live="polite">
-                думает…
+                {t('common.thinking')}
               </span>
             )}
           </div>
@@ -70,7 +72,7 @@ export function PlayerBanner({
       </div>
       <span
         className={`turn-dot ${isTurn ? 'active' : ''}`}
-        aria-label={isTurn ? 'Сейчас ходит' : undefined}
+        aria-label={isTurn ? t('common.turn') : undefined}
       />
     </div>
   );
