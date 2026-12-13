@@ -5,6 +5,7 @@ import { EvalBar } from './components/EvalBar';
 import { GameControls } from './components/GameControls';
 import { GameReviewPanel } from './components/GameReviewPanel';
 import { HomeHub } from './components/HomeHub';
+import { HorizontalMoveTicker } from './components/HorizontalMoveTicker';
 import { MainMenu } from './components/MainMenu';
 import { MoveHistory } from './components/MoveHistory';
 import { NavSidebar, type AppTab } from './components/NavSidebar';
@@ -43,6 +44,10 @@ function getInitialTab(): AppTab {
 export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>(() => getInitialTab());
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(false);
+  const [analysisSideTab, setAnalysisSideTab] = useState<'review' | 'moves'>(
+    'review'
+  );
+  const summaryDialogRef = useRef<HTMLDialogElement | null>(null);
   const [puzzleProgress, setPuzzleProgress] = useState<PuzzleProgress>(() =>
     loadPuzzleProgress()
   );
@@ -381,6 +386,13 @@ export function App() {
                     hasMobileCoachStrip ? 'has-coach-strip' : ''
                   }`}
                 >
+                  <HorizontalMoveTicker
+                    moves={game.moves}
+                    viewIndex={game.viewIndex}
+                    moveBadges={reviewMoveBadges}
+                    onSelectPly={game.goToPly}
+                  />
+
                   {hasMobileCoachStrip && (
                     <div className="mobile-coach-strip">
                       {reviewStatus === 'running' && (
@@ -450,6 +462,15 @@ export function App() {
                                   Ключ →
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-xs"
+                                onClick={() =>
+                                  summaryDialogRef.current?.showModal()
+                                }
+                              >
+                                Сводка
+                              </button>
                             </div>
                             <p className="mobile-coach-text">
                               {activeReviewedMove.explanation}
@@ -471,9 +492,18 @@ export function App() {
                                 className="btn btn-primary btn-xs"
                                 onClick={handleNextKeyMoment}
                               >
-                                Ключевой ({keyMoments.length}) →
+                                Ключ ({keyMoments.length}) →
                               </button>
                             )}
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={() =>
+                                summaryDialogRef.current?.showModal()
+                              }
+                            >
+                              Сводка
+                            </button>
                           </div>
                         )}
 
@@ -492,6 +522,15 @@ export function App() {
                               onClick={() => startReviewForMoves(game.moves)}
                             >
                               Гейм Ревью
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={() =>
+                                game.openAnalysis([], game.orientation)
+                              }
+                            >
+                              Очистить
                             </button>
                           </div>
                         )}
@@ -526,55 +565,120 @@ export function App() {
                     </div>
                   </div>
 
-                  <div
-                    className="board-playback-bar"
-                    role="toolbar"
-                    aria-label="Перемотка ходов"
-                  >
-                    <button
-                      type="button"
-                      className="btn btn-icon board-nav-btn"
-                      onClick={game.goToStart}
-                      disabled={game.viewIndex === 0}
-                      aria-label="В начало партии"
-                      title="В начало (Home)"
+                  {activeTab === 'play' ? (
+                    <div
+                      className="unified-board-bar"
+                      role="toolbar"
+                      aria-label="Управление партией"
                     >
-                      |&lt;
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-icon board-nav-step"
-                      onClick={game.stepBack}
-                      disabled={game.viewIndex === 0}
-                      aria-label="Предыдущий ход"
-                      title="Назад (←)"
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-btn"
+                        onClick={game.undoMove}
+                        disabled={game.moves.length === 0}
+                        aria-label="Отменить ход"
+                        title="Отменить ход"
+                      >
+                        ↶
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-btn"
+                        onClick={game.flipBoard}
+                        aria-label="Перевернуть доску"
+                        title="Перевернуть доску"
+                      >
+                        ⟳
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-step"
+                        onClick={game.stepBack}
+                        disabled={game.viewIndex === 0}
+                        aria-label="Предыдущий ход"
+                        title="Назад (←)"
+                      >
+                        &lt;
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-step"
+                        onClick={game.stepForward}
+                        disabled={game.viewIndex === game.moves.length}
+                        aria-label="Следующий ход"
+                        title="Вперёд (→)"
+                      >
+                        &gt;
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs board-rematch-btn"
+                        onClick={() =>
+                          game.gameMode === 'local-2p'
+                            ? game.startLocalTwoPlayer()
+                            : game.startNewGame()
+                        }
+                      >
+                        Реванш
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      className="unified-board-bar"
+                      role="toolbar"
+                      aria-label="Перемотка анализа"
                     >
-                      &lt;
-                    </button>
-                    <span className="ply-counter board-ply-counter">
-                      {game.viewIndex} / {game.moves.length}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-icon board-nav-step"
-                      onClick={game.stepForward}
-                      disabled={game.viewIndex === game.moves.length}
-                      aria-label="Следующий ход"
-                      title="Вперёд (→)"
-                    >
-                      &gt;
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-icon board-nav-btn"
-                      onClick={game.goToEnd}
-                      disabled={game.viewIndex === game.moves.length}
-                      aria-label="К последнему ходу"
-                      title="В конец (End)"
-                    >
-                      &gt;|
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-btn"
+                        onClick={game.goToStart}
+                        disabled={game.viewIndex === 0}
+                        aria-label="В начало партии"
+                        title="В начало (Home)"
+                      >
+                        |&lt;
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-step"
+                        onClick={game.stepBack}
+                        disabled={game.viewIndex === 0}
+                        aria-label="Предыдущий ход"
+                        title="Назад (←)"
+                      >
+                        &lt;
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-step"
+                        onClick={game.stepForward}
+                        disabled={game.viewIndex === game.moves.length}
+                        aria-label="Следующий ход"
+                        title="Вперёд (→)"
+                      >
+                        &gt;
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-btn"
+                        onClick={game.goToEnd}
+                        disabled={game.viewIndex === game.moves.length}
+                        aria-label="К последнему ходу"
+                        title="В конец (End)"
+                      >
+                        &gt;|
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-icon board-nav-btn"
+                        onClick={game.flipBoard}
+                        aria-label="Перевернуть доску"
+                        title="Перевернуть доску"
+                      >
+                        ⟳
+                      </button>
+                    </div>
+                  )}
 
                   {game.liveStatus.status !== 'playing' && (
                     <div
@@ -607,103 +711,165 @@ export function App() {
                                 : game.startNewGame()
                           }
                         >
-                          {game.gameMode === 'analysis' ? 'Очистить' : 'Реванш'}
+                          {activeTab === 'analysis' ? 'Очистить' : 'Реванш'}
                         </button>
                       </div>
                     </div>
                   )}
-
-                  <div
-                    className={
-                      activeTab === 'analysis'
-                        ? 'analysis-quick-actions'
-                        : 'mobile-quick-actions'
-                    }
-                  >
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={game.undoMove}
-                      disabled={game.moves.length === 0}
-                    >
-                      Отменить
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={game.flipBoard}
-                    >
-                      Перевернуть
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${
-                        activeTab === 'analysis'
-                          ? 'btn-secondary'
-                          : 'btn-primary'
-                      }`}
-                      onClick={() =>
-                        game.gameMode === 'local-2p'
-                          ? game.startLocalTwoPlayer()
-                          : game.gameMode === 'analysis'
-                            ? game.openAnalysis([], game.orientation)
-                            : game.startNewGame()
-                      }
-                    >
-                      {activeTab === 'analysis' ? 'Очистить' : 'Реванш'}
-                    </button>
-                  </div>
                 </div>
 
                 <aside className="sidebar-column">
-                  {activeTab === 'analysis' && (
-                    <GameReviewPanel
-                      status={reviewStatus}
-                      progress={reviewProgress}
-                      error={reviewError}
-                      report={reviewReport}
-                      bestLine={game.bestLine}
-                      movesCount={game.moves.length}
-                      viewIndex={game.viewIndex}
-                      onStartReview={() => startReviewForMoves(game.moves)}
-                      onCancelReview={cancelReview}
-                      onSelectPly={game.goToPly}
-                    />
-                  )}
+                  {activeTab === 'analysis' ? (
+                    <>
+                      <div
+                        className="sidebar-tabs"
+                        role="tablist"
+                        aria-label="Панель анализа"
+                      >
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={analysisSideTab === 'review'}
+                          className={`sidebar-tab-btn ${
+                            analysisSideTab === 'review' ? 'is-active' : ''
+                          }`}
+                          onClick={() => setAnalysisSideTab('review')}
+                        >
+                          Ревью
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={analysisSideTab === 'moves'}
+                          className={`sidebar-tab-btn ${
+                            analysisSideTab === 'moves' ? 'is-active' : ''
+                          }`}
+                          onClick={() => setAnalysisSideTab('moves')}
+                        >
+                          Ходы ({game.moves.length})
+                        </button>
+                      </div>
 
-                  {activeTab === 'play' && (
-                    <div className="desktop-controls-wrap">
-                      <GameControls
-                        gameMode={game.gameMode}
-                        activeBot={game.activeBot}
-                        bestLine={game.bestLine}
-                        canUndo={game.moves.length > 0}
-                        onUndo={game.undoMove}
-                        onFlipBoard={game.flipBoard}
-                        onRematch={() =>
-                          game.gameMode === 'local-2p'
-                            ? game.startLocalTwoPlayer()
-                            : game.startNewGame()
-                        }
-                        onChangeOpponent={() => setActiveTab('bots')}
+                      {analysisSideTab === 'review' ? (
+                        <GameReviewPanel
+                          status={reviewStatus}
+                          progress={reviewProgress}
+                          error={reviewError}
+                          report={reviewReport}
+                          bestLine={game.bestLine}
+                          movesCount={game.moves.length}
+                          viewIndex={game.viewIndex}
+                          onStartReview={() => startReviewForMoves(game.moves)}
+                          onCancelReview={cancelReview}
+                          onSelectPly={game.goToPly}
+                        />
+                      ) : (
+                        <>
+                          <MoveHistory
+                            moves={game.moves}
+                            viewIndex={game.viewIndex}
+                            pgn={game.pgn}
+                            hidePlaybackBar={true}
+                            moveBadges={reviewMoveBadges}
+                            onSelectPly={game.goToPly}
+                            onStepBack={game.stepBack}
+                            onStepForward={game.stepForward}
+                            onGoToStart={game.goToStart}
+                            onGoToEnd={game.goToEnd}
+                          />
+                          <div className="analysis-side-actions">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={game.undoMove}
+                              disabled={game.moves.length === 0}
+                            >
+                              Отменить ход
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() =>
+                                game.openAnalysis([], game.orientation)
+                              }
+                            >
+                              Очистить доску
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="desktop-controls-wrap">
+                        <GameControls
+                          gameMode={game.gameMode}
+                          activeBot={game.activeBot}
+                          bestLine={game.bestLine}
+                          canUndo={game.moves.length > 0}
+                          onUndo={game.undoMove}
+                          onFlipBoard={game.flipBoard}
+                          onRematch={() =>
+                            game.gameMode === 'local-2p'
+                              ? game.startLocalTwoPlayer()
+                              : game.startNewGame()
+                          }
+                          onChangeOpponent={() => setActiveTab('bots')}
+                        />
+                      </div>
+
+                      <MoveHistory
+                        moves={game.moves}
+                        viewIndex={game.viewIndex}
+                        pgn={game.pgn}
+                        hidePlaybackBar={true}
+                        moveBadges={reviewMoveBadges}
+                        onSelectPly={game.goToPly}
+                        onStepBack={game.stepBack}
+                        onStepForward={game.stepForward}
+                        onGoToStart={game.goToStart}
+                        onGoToEnd={game.goToEnd}
                       />
-                    </div>
+                    </>
                   )}
-
-                  <MoveHistory
-                    moves={game.moves}
-                    viewIndex={game.viewIndex}
-                    pgn={game.pgn}
-                    hidePlaybackBar={true}
-                    moveBadges={reviewMoveBadges}
-                    onSelectPly={game.goToPly}
-                    onStepBack={game.stepBack}
-                    onStepForward={game.stepForward}
-                    onGoToStart={game.goToStart}
-                    onGoToEnd={game.goToEnd}
-                  />
                 </aside>
               </main>
+
+              <dialog
+                ref={summaryDialogRef}
+                className="review-summary-dialog"
+                aria-labelledby="review-summary-title"
+                closedby="any"
+              >
+                <div className="panel-header" style={{ marginBlockEnd: 10 }}>
+                  <h1 id="review-summary-title" className="dialog-title">
+                    Сводка партии
+                  </h1>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => summaryDialogRef.current?.close()}
+                  >
+                    Закрыть
+                  </button>
+                </div>
+
+                <GameReviewPanel
+                  status={reviewStatus}
+                  progress={reviewProgress}
+                  error={reviewError}
+                  report={reviewReport}
+                  bestLine={game.bestLine}
+                  movesCount={game.moves.length}
+                  viewIndex={game.viewIndex}
+                  onStartReview={() => startReviewForMoves(game.moves)}
+                  onCancelReview={cancelReview}
+                  onSelectPly={(ply) => {
+                    game.goToPly(ply);
+                    summaryDialogRef.current?.close();
+                  }}
+                />
+              </dialog>
             </div>
           );
         })()}

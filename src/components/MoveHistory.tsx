@@ -33,6 +33,7 @@ export function MoveHistory({
   onGoToEnd,
 }: MoveHistoryProps) {
   const [copied, setCopied] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activePlyRef = useRef<HTMLButtonElement | null>(null);
 
   const pairs = useMemo<MovePair[]>(() => {
@@ -47,12 +48,19 @@ export function MoveHistory({
     return result;
   }, [moves]);
 
-  // Keep currently viewed ply scrolled into view
+  // Keep currently viewed ply visible inside the list container WITHOUT scrolling the page
   useEffect(() => {
-    activePlyRef.current?.scrollIntoView({
-      block: 'nearest',
-      behavior: 'smooth',
-    });
+    const container = scrollContainerRef.current;
+    const el = activePlyRef.current;
+    if (!container || !el) return;
+
+    const elTop = el.offsetTop;
+    const elBottom = elTop + el.offsetHeight;
+    if (elTop < container.scrollTop) {
+      container.scrollTop = Math.max(0, elTop - 4);
+    } else if (elBottom > container.scrollTop + container.clientHeight) {
+      container.scrollTop = elBottom - container.clientHeight + 4;
+    }
   }, [viewIndex]);
 
   // Keyboard navigation (skip if focus is inside form controls or dialog)
@@ -158,7 +166,7 @@ export function MoveHistory({
         </div>
       )}
 
-      <div className="moves-scroll">
+      <div ref={scrollContainerRef} className="moves-scroll">
         {pairs.length === 0 ? (
           <p className="moves-empty">1. …</p>
         ) : (
