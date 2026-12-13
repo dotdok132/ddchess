@@ -181,6 +181,12 @@ export const UI_STRINGS = {
     'review.sumInaccuracy': 'Неточности',
     'review.sumMistake': 'Ошибки',
     'review.sumBlunder': 'Зевки',
+    'theme.btnLabel': 'Стили',
+    'theme.dialogTitle': 'Стиль доски и фигур',
+    'theme.presetsTitle': 'Готовые наборы',
+    'theme.piecesTitle': 'Фигуры',
+    'theme.boardTitle': 'Доска',
+    'theme.previewTitle': 'Предпросмотр',
   },
 
   uk: {
@@ -354,6 +360,12 @@ export const UI_STRINGS = {
     'review.sumInaccuracy': 'Неточності',
     'review.sumMistake': 'Помилки',
     'review.sumBlunder': 'Зевки',
+    'theme.btnLabel': 'Стилі',
+    'theme.dialogTitle': 'Стиль дошки та фігур',
+    'theme.presetsTitle': 'Готові набори',
+    'theme.piecesTitle': 'Фігури',
+    'theme.boardTitle': 'Дошка',
+    'theme.previewTitle': 'Попередній перегляд',
   },
 
   en: {
@@ -527,6 +539,12 @@ export const UI_STRINGS = {
     'review.sumInaccuracy': 'Inaccuracies',
     'review.sumMistake': 'Mistakes',
     'review.sumBlunder': 'Blunders',
+    'theme.btnLabel': 'Themes',
+    'theme.dialogTitle': 'Board & Piece Styles',
+    'theme.presetsTitle': 'Quick Presets',
+    'theme.piecesTitle': 'Pieces',
+    'theme.boardTitle': 'Board',
+    'theme.previewTitle': 'Live Preview',
   },
 
   tok: {
@@ -699,6 +717,12 @@ export const UI_STRINGS = {
     'review.sumInaccuracy': 'ike lili',
     'review.sumMistake': 'pakala',
     'review.sumBlunder': 'pakala suli',
+    'theme.btnLabel': 'kule',
+    'theme.dialogTitle': 'kule pi supa en ijo',
+    'theme.presetsTitle': 'kule pona wan',
+    'theme.piecesTitle': 'ijo musi',
+    'theme.boardTitle': 'supa',
+    'theme.previewTitle': 'lukin',
   },
 } as const;
 

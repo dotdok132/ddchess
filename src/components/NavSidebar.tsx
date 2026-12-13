@@ -10,6 +10,7 @@ interface NavSidebarProps {
   engineReady: boolean;
   engineError: string | null;
   onSelectTab: (tab: AppTab) => void;
+  onOpenTheme: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: AppTab; labelKey: TranslationKey }> = [
@@ -87,6 +88,7 @@ export function NavSidebar({
   engineReady,
   engineError,
   onSelectTab,
+  onOpenTheme,
 }: NavSidebarProps) {
   const { t } = useI18n();
 
@@ -133,6 +135,15 @@ export function NavSidebar({
       </div>
 
       <div className="nav-lang-wrap">
+        <button
+          type="button"
+          className="btn btn-secondary btn-xs btn-full theme-trigger-btn"
+          onClick={onOpenTheme}
+          title={t('theme.dialogTitle')}
+        >
+          <span className="theme-btn-swatch" aria-hidden="true" />
+          <span>{t('theme.btnLabel')}</span>
+        </button>
         <LanguageSwitcher />
       </div>
 

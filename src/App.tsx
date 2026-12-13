@@ -13,6 +13,7 @@ import { NavSidebar, type AppTab } from './components/NavSidebar';
 import { PlayerBanner } from './components/PlayerBanner';
 import { PromotionDialog } from './components/PromotionDialog';
 import { PuzzleTrainer } from './components/PuzzleTrainer';
+import { ThemePickerDialog } from './components/ThemePickerDialog';
 import { formatEvalText } from './game/chessHelpers';
 import {
   OFFLINE_PUZZLES,
@@ -54,6 +55,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>(() => getInitialTab());
   const [botsMenuMode, setBotsMenuMode] = useState<BotsArenaMode>('vs-bot');
   const [hasActiveGame, setHasActiveGame] = useState<boolean>(false);
+  const [themeOpen, setThemeOpen] = useState<boolean>(false);
   const [analysisSideTab, setAnalysisSideTab] = useState<'review' | 'moves'>(
     'review'
   );
@@ -303,6 +305,7 @@ export function App() {
         engineReady={game.engineReady}
         engineError={game.engineError}
         onSelectTab={handleSelectTab}
+        onOpenTheme={() => setThemeOpen(true)}
       />
 
       <div className="app-main">
@@ -359,6 +362,7 @@ export function App() {
                 void startReviewForMoves(movesToLoad);
               }
             }}
+            onOpenTheme={() => setThemeOpen(true)}
           />
         )}
 
@@ -408,6 +412,7 @@ export function App() {
               setActiveTab('play');
             }}
             onResumeGame={() => setActiveTab('play')}
+            onOpenTheme={() => setThemeOpen(true)}
           />
         )}
 
@@ -1011,6 +1016,7 @@ export function App() {
                             );
                             setActiveTab('bots');
                           }}
+                          onOpenTheme={() => setThemeOpen(true)}
                         />
                       </div>
 
@@ -1075,6 +1081,11 @@ export function App() {
         request={game.pendingPromotion}
         onSelect={game.completePromotion}
         onCancel={game.cancelPromotion}
+      />
+
+      <ThemePickerDialog
+        open={themeOpen}
+        onClose={() => setThemeOpen(false)}
       />
     </div>
   );

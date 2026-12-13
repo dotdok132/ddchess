@@ -40,6 +40,7 @@ interface HomeHubProps {
   onOpenBotArena: () => void;
   onOpenPuzzles: () => void;
   onOpenAnalysis: (moves?: MoveRecord[], orientation?: PlayerColor) => void;
+  onOpenTheme: () => void;
 }
 
 const SIDE_OPTIONS: Array<{ value: SideChoice; labelKey: TranslationKey }> = [
@@ -76,6 +77,7 @@ export function HomeHub({
   onOpenBotArena,
   onOpenPuzzles,
   onOpenAnalysis,
+  onOpenTheme,
 }: HomeHubProps) {
   const { locale, t } = useI18n();
   const initialSpotlightIdx = Math.max(
@@ -139,6 +141,15 @@ export function HomeHub({
               {t('home.streakLabel')}: <strong>{puzzleProgress.streak}</strong>
             </span>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-xs theme-trigger-btn"
+            onClick={onOpenTheme}
+            title={t('theme.dialogTitle')}
+          >
+            <span className="theme-btn-swatch" aria-hidden="true" />
+            <span>{t('theme.btnLabel')}</span>
+          </button>
           <LanguageSwitcher compact />
         </div>
       </header>

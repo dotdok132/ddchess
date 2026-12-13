@@ -20,6 +20,7 @@ interface GameControlsProps {
   onFlipBoard: () => void;
   onRematch: () => void;
   onChangeOpponent: () => void;
+  onOpenTheme: () => void;
 }
 
 function getSpeedLabel(speed: BotBattleSpeed): string {
@@ -43,6 +44,7 @@ export function GameControls({
   onFlipBoard,
   onRematch,
   onChangeOpponent,
+  onOpenTheme,
 }: GameControlsProps) {
   const { locale, t } = useI18n();
   const activeLoc = localizeBot(activeBot, locale);
@@ -177,6 +179,15 @@ export function GameControls({
                 : t('play.chooseBot')}
           </button>
         </div>
+
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm btn-full theme-trigger-btn"
+          onClick={onOpenTheme}
+        >
+          <span className="theme-btn-swatch" aria-hidden="true" />
+          <span>{t('theme.dialogTitle')}</span>
+        </button>
       </div>
     </section>
   );

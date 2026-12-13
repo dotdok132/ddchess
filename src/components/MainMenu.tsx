@@ -59,6 +59,7 @@ interface MainMenuProps {
   onStartGame: () => void;
   onStartBotVsBot: () => void;
   onResumeGame: () => void;
+  onOpenTheme: () => void;
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -90,6 +91,7 @@ export function MainMenu({
   onStartGame,
   onStartBotVsBot,
   onResumeGame,
+  onOpenTheme,
 }: MainMenuProps) {
   const { locale, t } = useI18n();
   const [activeSlot, setActiveSlot] = useState<'w' | 'b'>('w');
@@ -295,15 +297,26 @@ export function MainMenu({
               </button>
             </div>
           </div>
-          {canResume && (
+          <div className="bots-header-actions">
             <button
               type="button"
-              className="btn btn-secondary btn-xs"
-              onClick={onResumeGame}
+              className="btn btn-secondary btn-xs theme-trigger-btn"
+              onClick={onOpenTheme}
+              title={t('theme.dialogTitle')}
             >
-              {t('bots.toGame', { name: activeLoc.name })}
+              <span className="theme-btn-swatch" aria-hidden="true" />
+              <span>{t('theme.btnLabel')}</span>
             </button>
-          )}
+            {canResume && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={onResumeGame}
+              >
+                {t('bots.toGame', { name: activeLoc.name })}
+              </button>
+            )}
+          </div>
         </header>
 
         {!isBattle ? (
