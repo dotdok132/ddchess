@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { countDefeatedBots, type BotProgressMap } from '../game/botProgress';
-import { DEFAULT_POSITION, parseImportedGame } from '../game/chessHelpers';
+import {
+  DEFAULT_POSITION,
+  computeUndoTargetLength,
+  parseImportedGame,
+} from '../game/chessHelpers';
 import { detectOpening, localizeOpeningName } from '../game/openings';
 import { classifyMoveSound } from '../game/soundEffects';
 import {
@@ -168,5 +172,109 @@ describe('soundEffects & resigned/timeout localization', () => {
       expect(localizeGameStatus(resigned, loc).trim().length).toBeGreaterThan(3);
       expect(localizeGameStatus(timeout, loc).trim().length).toBeGreaterThan(3);
     }
+  });
+});
+
+describe('computeUndoTargetLength', () => {
+  it('allows undoing after game over in offline bot and local-2p modes until finalized', () => {
+    const botMoves: Array<{ color: 'w' | 'b' }> = [
+      { color: 'w' },
+      { color: 'b' },
+      { color: 'w' },
+      { color: 'b' },
+    ];
+    // Bot checkmated White player on ply 4 -> removes 2 plies back to ply 2 (White's turn)
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'bot',
+        moves: botMoves,
+        playerColor: 'w',
+        matchFinalized: false,
+        hasForcedOutcome: false,
+        baseTurn: 'w',
+      })
+    ).toEqual({ allowed: true, nextLength: 2 });
+
+    // White player checkmated bot on ply 3 -> removes 1 ply back to ply 2 (White's turn)
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'bot',
+        moves: botMoves.slice(0, 3),
+        playerColor: 'w',
+        matchFinalized: false,
+        hasForcedOutcome: false,
+        baseTurn: 'b',
+      })
+    ).toEqual({ allowed: true, nextLength: 2 });
+
+    // Player as Black resigned after bot's move 1 -> clears resignation without dropping move 1
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'bot',
+        moves: [{ color: 'w' }],
+        playerColor: 'b',
+        matchFinalized: false,
+        hasForcedOutcome: true,
+        baseTurn: 'b',
+      })
+    ).toEqual({ allowed: true, nextLength: 1 });
+
+    // Player resigned on move 0 -> allowed, clears forced outcome
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'bot',
+        moves: [],
+        playerColor: 'w',
+        matchFinalized: false,
+        hasForcedOutcome: true,
+        baseTurn: 'w',
+      })
+    ).toEqual({ allowed: true, nextLength: 0 });
+
+    // Local 2P after checkmate -> removes 1 ply
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'local-2p',
+        moves: botMoves,
+        playerColor: 'w',
+        matchFinalized: false,
+        hasForcedOutcome: false,
+        baseTurn: 'w',
+      })
+    ).toEqual({ allowed: true, nextLength: 3 });
+
+    // Blocked after match is finalized, and in LAN / Bot vs Bot
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'bot',
+        moves: botMoves,
+        playerColor: 'w',
+        matchFinalized: true,
+        hasForcedOutcome: false,
+        baseTurn: 'w',
+      })
+    ).toEqual({ allowed: false, nextLength: 4 });
+
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'lan',
+        moves: botMoves,
+        playerColor: 'w',
+        matchFinalized: false,
+        hasForcedOutcome: false,
+        baseTurn: 'w',
+      })
+    ).toEqual({ allowed: false, nextLength: 4 });
+
+    expect(
+      computeUndoTargetLength({
+        gameMode: 'bot-vs-bot',
+        moves: botMoves,
+        playerColor: 'w',
+        matchFinalized: false,
+        hasForcedOutcome: false,
+        baseTurn: 'w',
+      })
+    ).toEqual({ allowed: false, nextLength: 4 });
   });
 });

@@ -8,11 +8,18 @@ html,
 body {
   margin: 0;
   padding: 0;
+  max-inline-size: 100%;
+  overflow-x: clip;
   background: var(--bg-app);
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: contain;
+}
+
+#root {
+  max-inline-size: 100%;
+  overflow-x: clip;
 }
 
 button {
@@ -120,7 +127,11 @@ button:disabled {
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
-  max-inline-size: min(78dvh, 700px);
+  max-inline-size: min(
+    calc(78dvh * var(--board-scale, 1)),
+    calc(700px * var(--board-scale, 1)),
+    100%
+  );
   inline-size: 100%;
   margin-inline: auto;
 }
@@ -138,7 +149,11 @@ button:disabled {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: stretch;
   gap: 6px;
-  max-inline-size: min(78dvh, 700px);
+  max-inline-size: min(
+    calc(78dvh * var(--board-scale, 1)),
+    calc(700px * var(--board-scale, 1)),
+    100%
+  );
   inline-size: 100%;
   margin-inline: auto;
 }
@@ -286,7 +301,11 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-inline-size: min(78dvh, 700px);
+  max-inline-size: min(
+    calc(78dvh * var(--board-scale, 1)),
+    calc(700px * var(--board-scale, 1)),
+    100%
+  );
   inline-size: 100%;
   margin-inline: auto;
   padding: 5px 10px;
@@ -2956,7 +2975,10 @@ dialog::backdrop {
 
 @media (max-width: 920px) {
   .app-frame {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    inline-size: 100%;
+    max-inline-size: 100%;
+    overflow-x: clip;
     padding-block-end: calc(56px + env(safe-area-inset-bottom));
   }
 
@@ -3011,6 +3033,9 @@ dialog::backdrop {
   }
 
   .app-main {
+    min-inline-size: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
     padding-block: max(8px, env(safe-area-inset-top)) 12px;
     padding-inline: max(10px, env(safe-area-inset-left))
       max(10px, env(safe-area-inset-right));
@@ -3029,6 +3054,7 @@ dialog::backdrop {
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-inline-size: 0;
     min-block-size: 0;
     inline-size: 100%;
     max-inline-size: 100%;
@@ -3038,14 +3064,17 @@ dialog::backdrop {
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-inline-size: 0;
     min-block-size: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
     gap: 0;
   }
 
   .workspace-grid,
   .puzzle-workspace,
   .bots-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 
@@ -3072,9 +3101,13 @@ dialog::backdrop {
 
   .board-column {
     flex: 1;
+    min-inline-size: 0;
     min-block-size: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
     justify-content: space-between;
     gap: 4px;
+    overflow: hidden;
   }
 
   .move-ticker {
@@ -3082,8 +3115,13 @@ dialog::backdrop {
     align-items: center;
     gap: 4px;
     block-size: 32px;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-inline-size: 0;
     padding-inline: 10px;
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
     background: var(--bg-surface);
     border-block: 1px solid var(--border-subtle);
@@ -3185,7 +3223,11 @@ dialog::backdrop {
   .board-stage {
     grid-template-columns: 16px minmax(0, 1fr);
     gap: 2px;
-    max-inline-size: min(100%, calc(100dvh - 220px));
+    max-inline-size: min(
+      calc(100% * var(--board-scale, 1)),
+      calc((100dvh - 230px) * var(--board-scale, 1)),
+      100%
+    );
     margin-block: auto;
   }
 
@@ -3194,7 +3236,11 @@ dialog::backdrop {
   }
 
   .board-column.has-coach-strip .board-stage {
-    max-inline-size: min(100%, calc(100dvh - 285px));
+    max-inline-size: min(
+      calc(100% * var(--board-scale, 1)),
+      calc((100dvh - 290px) * var(--board-scale, 1)),
+      100%
+    );
   }
 
   .board-stack {
@@ -3251,13 +3297,53 @@ dialog::backdrop {
 
   .bot-chatter-strip {
     padding: 4px 8px;
+    min-block-size: 30px;
+    overflow: hidden;
+  }
+
+  .bot-chatter-body {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .player-banner {
     padding: 5px 10px;
     min-block-size: 36px;
+    max-block-size: 38px;
     border-radius: 0;
     border-inline: none;
+    overflow: hidden;
+  }
+
+  .player-meta {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .player-name-row {
+    min-inline-size: 0;
+    flex-shrink: 1;
+    gap: 5px;
+  }
+
+  .player-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .captured-row {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    gap: 0;
+    min-inline-size: 0;
+    flex-shrink: 2;
+  }
+
+  .captured-row .captured-piece-svg + .captured-piece-svg {
+    margin-inline-start: -3px;
   }
 
   .eval-bar {
@@ -4485,4 +4571,302 @@ button.review-count-row.is-clickable:focus-visible {
 
 .saved-game-delete-btn:hover {
   color: #fca5a5;
+}
+
+
+/* Chess.com-style Game Over Modal */
+.gameover-dialog {
+  inline-size: min(92dvw, 410px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.72);
+}
+
+.gameover-dialog::backdrop {
+  background: rgba(10, 9, 8, 0.74);
+  backdrop-filter: blur(3px);
+}
+
+.gameover-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 20px 18px 16px;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.gameover-hero.is-win {
+  background: linear-gradient(180deg, rgba(127, 166, 80, 0.28) 0%, rgba(127, 166, 80, 0.06) 100%);
+}
+
+.gameover-hero.is-loss {
+  background: linear-gradient(180deg, rgba(209, 72, 63, 0.28) 0%, rgba(209, 72, 63, 0.06) 100%);
+}
+
+.gameover-hero.is-draw {
+  background: linear-gradient(180deg, rgba(154, 146, 134, 0.24) 0%, rgba(154, 146, 134, 0.05) 100%);
+}
+
+.gameover-close-btn {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gameover-close-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.gameover-hero-badge {
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-block-end: 2px;
+  border: 1px solid var(--border-strong);
+  background: rgba(20, 18, 16, 0.45);
+}
+
+.gameover-hero.is-win .gameover-hero-badge {
+  color: #a9d176;
+  border-color: rgba(127, 166, 80, 0.55);
+}
+
+.gameover-hero.is-loss .gameover-hero-badge {
+  color: #fca5a5;
+  border-color: rgba(209, 72, 63, 0.55);
+}
+
+.gameover-hero.is-draw .gameover-hero-badge {
+  color: var(--text-primary);
+}
+
+.gameover-hero-icon {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.gameover-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.38rem;
+  line-height: 1.2;
+}
+
+.gameover-reason {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.gameover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.gameover-matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.gameover-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  text-align: center;
+  min-inline-size: 0;
+}
+
+.gameover-player.is-winner {
+  border-color: #7fa650;
+  box-shadow: 0 0 0 1px rgba(127, 166, 80, 0.4);
+}
+
+.gameover-avatar,
+.gameover-swatch {
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 8px;
+  flex: none;
+}
+
+.gameover-swatch.is-white {
+  background: #ede6d6;
+  border: 2px solid #9d9485;
+}
+
+.gameover-swatch.is-black {
+  background: #231f1b;
+  border: 2px solid #72695d;
+}
+
+.gameover-player-name {
+  max-inline-size: 100%;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gameover-player-elo {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.gameover-score-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 4px;
+}
+
+.gameover-score {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.gameover-moves {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.gameover-hint {
+  margin: 0 0 2px;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.gameover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gameover-primary-btn {
+  min-block-size: 42px;
+  font-size: 0.92rem;
+}
+
+.gameover-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+
+/* UI Scale & Board Size Controls */
+.theme-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scale-controls-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+
+.sheet-scale-block {
+  margin-block-end: 10px;
+}
+
+.scale-control-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.scale-control-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.scale-stepper {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.scale-step-btn {
+  flex: none;
+  inline-size: 32px;
+  min-inline-size: 32px;
+  padding-inline: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.scale-pills {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.scale-pill {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 5px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scale-pill.is-selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-surface-elevated);
 }

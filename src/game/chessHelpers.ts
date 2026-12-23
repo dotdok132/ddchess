@@ -417,3 +417,69 @@ export function isPromotionMove(
   const candidates = chess.moves({ square: from, verbose: true });
   return candidates.some((m) => m.to === to && Boolean(m.promotion));
 }
+
+
+export function computeUndoTargetLength(params: {
+  gameMode: 'bot' | 'bot-vs-bot' | 'local-2p' | 'lan' | 'analysis';
+  moves: readonly Pick<MoveRecord, 'color'>[];
+  playerColor: PlayerColor;
+  matchFinalized: boolean;
+  hasForcedOutcome: boolean;
+  baseTurn: PlayerColor;
+}): { allowed: boolean; nextLength: number } {
+  const {
+    gameMode,
+    moves,
+    playerColor,
+    matchFinalized,
+    hasForcedOutcome,
+    baseTurn,
+  } = params;
+
+  if (gameMode === 'lan' || gameMode === 'bot-vs-bot') {
+    return { allowed: false, nextLength: moves.length };
+  }
+
+  if (gameMode === 'analysis') {
+    return {
+      allowed: moves.length > 0,
+      nextLength: Math.max(0, moves.length - 1),
+    };
+  }
+
+  if (matchFinalized) {
+    return { allowed: false, nextLength: moves.length };
+  }
+
+  if (moves.length === 0 && !hasForcedOutcome) {
+    return { allowed: false, nextLength: 0 };
+  }
+
+  if (moves.length === 0 && hasForcedOutcome) {
+    return { allowed: true, nextLength: 0 };
+  }
+
+  if (
+    gameMode === 'bot' &&
+    hasForcedOutcome &&
+    moves.length < 2 &&
+    baseTurn === playerColor
+  ) {
+    return { allowed: true, nextLength: moves.length };
+  }
+
+  if (gameMode === 'bot') {
+    const lastMove = moves[moves.length - 1];
+    const pliesToRemove =
+      lastMove.color !== playerColor && moves.length >= 2 ? 2 : 1;
+    return {
+      allowed: true,
+      nextLength: Math.max(0, moves.length - pliesToRemove),
+    };
+  }
+
+  return {
+    allowed: true,
+    nextLength: Math.max(0, moves.length - 1),
+  };
+}

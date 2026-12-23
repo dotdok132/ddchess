@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { GameMode } from '../game/useChessGame';
 import { useI18n } from '../i18n/I18nContext';
+import { useTheme } from '../theme/ThemeContext';
+import { BOARD_SCALES, UI_SCALES } from '../theme/themes';
 
 interface BoardOptionsSheetProps {
   open: boolean;
@@ -149,7 +151,15 @@ export function BoardOptionsSheet({
   onOpenTheme,
 }: BoardOptionsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const {
+    uiScale,
+    boardScale,
+    setUiScale,
+    setBoardScale,
+    stepUiScale,
+    stepBoardScale,
+  } = useTheme();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -226,6 +236,84 @@ export function BoardOptionsSheet({
           <span className="theme-btn-swatch" aria-hidden="true" />
           <span>{t('theme.btnLabel')}</span>
         </button>
+      </div>
+
+      <div className="scale-controls-grid sheet-scale-block">
+        <div className="scale-control-row">
+          <span className="scale-control-label">{t('theme.uiSizeLabel')}</span>
+          <div className="scale-stepper">
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs scale-step-btn"
+              disabled={uiScale === UI_SCALES[0].id}
+              aria-label={`${t('theme.uiSizeLabel')}: ${t('theme.smaller')}`}
+              onClick={() => stepUiScale(-1)}
+            >
+              −
+            </button>
+            <div className="scale-pills" role="group" aria-label={t('theme.uiSizeLabel')}>
+              {UI_SCALES.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`scale-pill ${
+                    uiScale === preset.id ? 'is-selected' : ''
+                  }`}
+                  onClick={() => setUiScale(preset.id)}
+                >
+                  {preset.percentLabel}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs scale-step-btn"
+              disabled={uiScale === UI_SCALES[UI_SCALES.length - 1].id}
+              aria-label={`${t('theme.uiSizeLabel')}: ${t('theme.larger')}`}
+              onClick={() => stepUiScale(1)}
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <div className="scale-control-row">
+          <span className="scale-control-label">{t('theme.boardSizeLabel')}</span>
+          <div className="scale-stepper">
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs scale-step-btn"
+              disabled={boardScale === BOARD_SCALES[0].id}
+              aria-label={`${t('theme.boardSizeLabel')}: ${t('theme.smaller')}`}
+              onClick={() => stepBoardScale(-1)}
+            >
+              −
+            </button>
+            <div className="scale-pills" role="group" aria-label={t('theme.boardSizeLabel')}>
+              {BOARD_SCALES.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`scale-pill ${
+                    boardScale === preset.id ? 'is-selected' : ''
+                  }`}
+                  onClick={() => setBoardScale(preset.id)}
+                >
+                  {preset.names[locale]}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs scale-step-btn"
+              disabled={boardScale === BOARD_SCALES[BOARD_SCALES.length - 1].id}
+              aria-label={`${t('theme.boardSizeLabel')}: ${t('theme.larger')}`}
+              onClick={() => stepBoardScale(1)}
+            >
+              +
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="sheet-action-list">

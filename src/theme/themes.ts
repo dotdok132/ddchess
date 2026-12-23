@@ -369,3 +369,126 @@ export function getPieceStyle(id: string): PieceStyle {
     PIECE_STYLES[0]
   );
 }
+
+
+export type UiScaleId = 'compact' | 'normal' | 'large' | 'xlarge';
+export type BoardScaleId = 'compact' | 'normal' | 'large';
+
+export interface ScalePreset<T extends string> {
+  id: T;
+  factor: number;
+  percentLabel: string;
+  names: Record<Locale, string>;
+}
+
+export const DEFAULT_UI_SCALE: UiScaleId = 'normal';
+export const DEFAULT_BOARD_SCALE: BoardScaleId = 'normal';
+
+export const UI_SCALES: readonly ScalePreset<UiScaleId>[] = [
+  {
+    id: 'compact',
+    factor: 0.88,
+    percentLabel: '88%',
+    names: {
+      ru: 'Мельче',
+      uk: 'Дрібніше',
+      en: 'Compact',
+      tok: 'lili',
+    },
+  },
+  {
+    id: 'normal',
+    factor: 1,
+    percentLabel: '100%',
+    names: {
+      ru: 'Норма',
+      uk: 'Норма',
+      en: 'Normal',
+      tok: 'insa',
+    },
+  },
+  {
+    id: 'large',
+    factor: 1.1,
+    percentLabel: '110%',
+    names: {
+      ru: 'Крупнее',
+      uk: 'Більше',
+      en: 'Large',
+      tok: 'suli',
+    },
+  },
+  {
+    id: 'xlarge',
+    factor: 1.18,
+    percentLabel: '118%',
+    names: {
+      ru: 'Макс.',
+      uk: 'Макс.',
+      en: 'XL',
+      tok: 'suli mute',
+    },
+  },
+];
+
+export const BOARD_SCALES: readonly ScalePreset<BoardScaleId>[] = [
+  {
+    id: 'compact',
+    factor: 0.86,
+    percentLabel: '86%',
+    names: {
+      ru: 'Меньше',
+      uk: 'Менша',
+      en: 'Smaller',
+      tok: 'lili',
+    },
+  },
+  {
+    id: 'normal',
+    factor: 1,
+    percentLabel: '100%',
+    names: {
+      ru: 'Норма',
+      uk: 'Норма',
+      en: 'Normal',
+      tok: 'insa',
+    },
+  },
+  {
+    id: 'large',
+    factor: 1.12,
+    percentLabel: '112%',
+    names: {
+      ru: 'Больше',
+      uk: 'Більша',
+      en: 'Larger',
+      tok: 'suli',
+    },
+  },
+];
+
+export function getUiScale(id: string): ScalePreset<UiScaleId> {
+  return UI_SCALES.find((s) => s.id === id) ?? UI_SCALES[1];
+}
+
+export function getBoardScale(id: string): ScalePreset<BoardScaleId> {
+  return BOARD_SCALES.find((s) => s.id === id) ?? BOARD_SCALES[1];
+}
+
+export function stepUiScale(id: UiScaleId, delta: -1 | 1): UiScaleId {
+  const idx = Math.max(
+    0,
+    UI_SCALES.findIndex((s) => s.id === id)
+  );
+  const nextIdx = Math.max(0, Math.min(UI_SCALES.length - 1, idx + delta));
+  return UI_SCALES[nextIdx].id;
+}
+
+export function stepBoardScale(id: BoardScaleId, delta: -1 | 1): BoardScaleId {
+  const idx = Math.max(
+    0,
+    BOARD_SCALES.findIndex((s) => s.id === id)
+  );
+  const nextIdx = Math.max(0, Math.min(BOARD_SCALES.length - 1, idx + delta));
+  return BOARD_SCALES[nextIdx].id;
+}

@@ -3,9 +3,13 @@ import type { PieceType } from '../game/types';
 import { useI18n } from '../i18n/I18nContext';
 import { useTheme } from '../theme/ThemeContext';
 import {
+  BOARD_SCALES,
   BOARD_THEMES,
+  DEFAULT_BOARD_SCALE,
+  DEFAULT_UI_SCALE,
   PIECE_STYLES,
   THEME_COMBOS,
+  UI_SCALES,
   getBoardTheme,
 } from '../theme/themes';
 import { PieceIcon } from './ChessPieces';
@@ -23,9 +27,15 @@ export function ThemePickerDialog({ open, onClose }: ThemePickerDialogProps) {
   const {
     boardTheme,
     pieceStyle,
+    uiScale,
+    boardScale,
     setBoardTheme,
     setPieceStyle,
     setThemeCombo,
+    setUiScale,
+    setBoardScale,
+    stepUiScale,
+    stepBoardScale,
   } = useTheme();
 
   useEffect(() => {
@@ -94,6 +104,102 @@ export function ThemePickerDialog({ open, onClose }: ThemePickerDialogProps) {
               );
             })
           )}
+        </div>
+      </section>
+
+      <section className="theme-section">
+        <div className="theme-section-head">
+          <h2 className="theme-section-title">{t('theme.sizeSectionTitle')}</h2>
+          {(uiScale !== DEFAULT_UI_SCALE ||
+            boardScale !== DEFAULT_BOARD_SCALE) && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              onClick={() => {
+                setUiScale(DEFAULT_UI_SCALE);
+                setBoardScale(DEFAULT_BOARD_SCALE);
+              }}
+            >
+              {t('theme.resetSize')}
+            </button>
+          )}
+        </div>
+        <div className="scale-controls-grid">
+          <div className="scale-control-row">
+            <span className="scale-control-label">{t('theme.uiSizeLabel')}</span>
+            <div className="scale-stepper">
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs scale-step-btn"
+                disabled={uiScale === UI_SCALES[0].id}
+                aria-label={`${t('theme.uiSizeLabel')}: ${t('theme.smaller')}`}
+                onClick={() => stepUiScale(-1)}
+              >
+                −
+              </button>
+              <div className="scale-pills" role="group" aria-label={t('theme.uiSizeLabel')}>
+                {UI_SCALES.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`scale-pill ${
+                      uiScale === preset.id ? 'is-selected' : ''
+                    }`}
+                    onClick={() => setUiScale(preset.id)}
+                  >
+                    {preset.percentLabel}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs scale-step-btn"
+                disabled={uiScale === UI_SCALES[UI_SCALES.length - 1].id}
+                aria-label={`${t('theme.uiSizeLabel')}: ${t('theme.larger')}`}
+                onClick={() => stepUiScale(1)}
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <div className="scale-control-row">
+            <span className="scale-control-label">{t('theme.boardSizeLabel')}</span>
+            <div className="scale-stepper">
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs scale-step-btn"
+                disabled={boardScale === BOARD_SCALES[0].id}
+                aria-label={`${t('theme.boardSizeLabel')}: ${t('theme.smaller')}`}
+                onClick={() => stepBoardScale(-1)}
+              >
+                −
+              </button>
+              <div className="scale-pills" role="group" aria-label={t('theme.boardSizeLabel')}>
+                {BOARD_SCALES.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`scale-pill ${
+                      boardScale === preset.id ? 'is-selected' : ''
+                    }`}
+                    onClick={() => setBoardScale(preset.id)}
+                  >
+                    {preset.names[locale]}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs scale-step-btn"
+                disabled={boardScale === BOARD_SCALES[BOARD_SCALES.length - 1].id}
+                aria-label={`${t('theme.boardSizeLabel')}: ${t('theme.larger')}`}
+                onClick={() => stepBoardScale(1)}
+              >
+                +
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

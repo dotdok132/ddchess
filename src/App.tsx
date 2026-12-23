@@ -5,6 +5,7 @@ import { BotAvatar } from './components/BotAvatar';
 import { ChessBoard } from './components/ChessBoard';
 import { EvalBar } from './components/EvalBar';
 import { GameControls } from './components/GameControls';
+import { GameOverDialog } from './components/GameOverDialog';
 import { GameReviewPanel } from './components/GameReviewPanel';
 import { HomeHub } from './components/HomeHub';
 import { HorizontalMoveTicker } from './components/HorizontalMoveTicker';
@@ -186,6 +187,9 @@ export function App() {
     useState<ReviewDepthMode>('balanced');
   const [autoPlaying, setAutoPlaying] = useState<boolean>(false);
   const [boardOptionsOpen, setBoardOptionsOpen] = useState<boolean>(false);
+  const [gameOverOpen, setGameOverOpen] = useState<boolean>(false);
+  const lastGameOverSigRef = useRef<string>('');
+  const gameOverMountedRef = useRef<boolean>(false);
   const [initialJoinAddr] = useState<string>(() => getInitialJoinAddress());
   const [lanOpen, setLanOpen] = useState<boolean>(
     () => getInitialJoinAddress().length > 0
@@ -601,6 +605,10 @@ export function App() {
     const movesCopy = [...game.moves];
     const orient = game.orientation;
     const startFen = game.initialFen;
+    if (game.liveStatus.status !== 'playing' && !game.matchFinalized) {
+      game.finalizeMatch();
+    }
+    setGameOverOpen(false);
     setAutoPlaying(false);
     setAnalysisPlayers(null);
     setAnalysisMeta(null);
@@ -608,6 +616,67 @@ export function App() {
     setActiveTab('analysis');
     void startReviewForMoves(movesCopy, startFen);
   };
+
+  const handleRematch = useCallback(() => {
+    if (game.liveStatus.status !== 'playing' && !game.matchFinalized) {
+      game.finalizeMatch();
+    }
+    setGameOverOpen(false);
+    if (game.gameMode === 'lan') {
+      lan.offerRematch();
+    } else if (game.gameMode === 'local-2p') {
+      game.startLocalTwoPlayer();
+    } else if (game.gameMode === 'bot-vs-bot') {
+      game.startBotVsBot();
+    } else if (game.gameMode === 'analysis') {
+      setAnalysisPlayers(null);
+      setAnalysisMeta(null);
+      game.openAnalysis([], game.orientation);
+    } else {
+      game.startNewGame();
+    }
+  }, [game, lan]);
+
+  const handleFinalizeMatch = useCallback(() => {
+    game.finalizeMatch();
+    setGameOverOpen(false);
+  }, [game]);
+
+  const handleUndoFromPopup = useCallback(() => {
+    setGameOverOpen(false);
+    game.undoMove();
+  }, [game]);
+
+  // Open the Game Over modal when a match reaches a terminal state during active play.
+  // Skip auto-opening on initial page reload if the restored game was already finalized.
+  useEffect(() => {
+    const isInitialMount = !gameOverMountedRef.current;
+    gameOverMountedRef.current = true;
+
+    if (game.liveStatus.status === 'playing' || game.gameMode === 'analysis') {
+      lastGameOverSigRef.current = '';
+      setGameOverOpen(false);
+      return;
+    }
+
+    const sig = `${game.gameId}:${game.moves.length}:${game.liveStatus.status}`;
+    if (isInitialMount && game.matchFinalized) {
+      lastGameOverSigRef.current = sig;
+      return;
+    }
+
+    if (activeTab === 'play' && sig !== lastGameOverSigRef.current) {
+      lastGameOverSigRef.current = sig;
+      setGameOverOpen(true);
+    }
+  }, [
+    activeTab,
+    game.gameMode,
+    game.gameId,
+    game.moves.length,
+    game.liveStatus.status,
+    game.matchFinalized,
+  ]);
 
   const handleImportChessComGame = useCallback(
     (selection: ImportedChessComSelection) => {
@@ -1544,10 +1613,7 @@ export function App() {
                             type="button"
                             className="board-bar-btn"
                             onClick={game.undoMove}
-                            disabled={
-                              game.moves.length === 0 ||
-                              game.liveStatus.status !== 'playing'
-                            }
+                            disabled={!game.canUndo}
                             aria-label={t('common.undo')}
                             title={t('common.undo')}
                           >
@@ -1679,45 +1745,53 @@ export function App() {
                         {localizeGameStatus(game.liveStatus, locale)}
                       </span>
                       <div className="game-status-actions">
-                        {game.gameMode !== 'analysis' &&
-                          game.moves.length > 0 && (
+                        {game.canUndo && !game.matchFinalized ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={game.undoMove}
+                            >
+                              {t('gameover.undoMove')}
+                            </button>
                             <button
                               type="button"
                               className="btn btn-primary btn-xs"
-                              onClick={handleOpenGameReview}
+                              onClick={handleFinalizeMatch}
                             >
-                              {t('play.gameReview')}
+                              {t('gameover.finishMatch')}
                             </button>
-                          )}
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-xs"
-                          disabled={
-                            game.gameMode === 'lan' &&
-                            (!lanConnected || lan.outgoingRematchOffer)
-                          }
-                          onClick={() =>
-                            game.gameMode === 'lan'
-                              ? lan.offerRematch()
-                              : game.gameMode === 'local-2p'
-                                ? game.startLocalTwoPlayer()
-                                : game.gameMode === 'bot-vs-bot'
-                                  ? game.startBotVsBot()
-                                  : game.gameMode === 'analysis'
-                                    ? (() => {
-                                        setAnalysisPlayers(null);
-                                        game.openAnalysis([], game.orientation);
-                                      })()
-                                    : game.startNewGame()
-                          }
-                        >
-                          {activeTab === 'analysis'
-                            ? t('common.clearShort')
-                            : game.gameMode === 'lan' &&
-                                lan.outgoingRematchOffer
-                              ? '…'
-                              : t('common.rematch')}
-                        </button>
+                          </>
+                        ) : (
+                          <>
+                            {game.gameMode !== 'analysis' &&
+                              game.moves.length > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-xs"
+                                  onClick={handleOpenGameReview}
+                                >
+                                  {t('play.gameReview')}
+                                </button>
+                              )}
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              disabled={
+                                game.gameMode === 'lan' &&
+                                (!lanConnected || lan.outgoingRematchOffer)
+                              }
+                              onClick={handleRematch}
+                            >
+                              {activeTab === 'analysis'
+                                ? t('common.clearShort')
+                                : game.gameMode === 'lan' &&
+                                    lan.outgoingRematchOffer
+                                  ? '…'
+                                  : t('common.rematch')}
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1862,10 +1936,7 @@ export function App() {
                           botBattlePaused={game.botBattlePaused}
                           botBattleSpeed={game.botBattleSpeed}
                           bestLine={game.bestLine}
-                          canUndo={
-                            game.moves.length > 0 &&
-                            game.liveStatus.status === 'playing'
-                          }
+                          canUndo={game.canUndo}
                           canResign={
                             game.liveStatus.status === 'playing' &&
                             (game.gameMode === 'bot' ||
@@ -1887,15 +1958,7 @@ export function App() {
                           onToggleBattlePause={game.toggleBotBattlePause}
                           onCycleBattleSpeed={game.cycleBotBattleSpeed}
                           onFlipBoard={game.flipBoard}
-                          onRematch={() =>
-                            game.gameMode === 'lan'
-                              ? lan.offerRematch()
-                              : game.gameMode === 'local-2p'
-                                ? game.startLocalTwoPlayer()
-                                : game.gameMode === 'bot-vs-bot'
-                                  ? game.startBotVsBot()
-                                  : game.startNewGame()
-                          }
+                          onRematch={handleRematch}
                           onChangeOpponent={() => {
                             setBotsMenuMode(
                               game.gameMode === 'bot-vs-bot'
@@ -2035,6 +2098,33 @@ export function App() {
         onClose={() => setLanOpen(false)}
       />
 
+      <GameOverDialog
+        open={gameOverOpen}
+        gameMode={game.gameMode}
+        liveStatus={game.liveStatus}
+        playerColor={game.playerColor}
+        whitePlayer={(() => {
+          const p = getPlayerBannerProps('w');
+          return { name: p.name, avatar: p.avatar, elo: p.elo, isBot: p.isBot };
+        })()}
+        blackPlayer={(() => {
+          const p = getPlayerBannerProps('b');
+          return { name: p.name, avatar: p.avatar, elo: p.elo, isBot: p.isBot };
+        })()}
+        movesCount={game.moves.length}
+        canUndo={game.canUndo}
+        matchFinalized={game.matchFinalized}
+        lanRematchDisabled={game.gameMode === 'lan' && !lanConnected}
+        lanOutgoingRematchOffer={
+          game.gameMode === 'lan' && lan.outgoingRematchOffer
+        }
+        onUndo={handleUndoFromPopup}
+        onFinalize={handleFinalizeMatch}
+        onGameReview={handleOpenGameReview}
+        onRematch={handleRematch}
+        onClose={() => setGameOverOpen(false)}
+      />
+
       <BoardOptionsSheet
         open={boardOptionsOpen}
         onClose={() => setBoardOptionsOpen(false)}
@@ -2046,7 +2136,7 @@ export function App() {
             game.gameMode === 'local-2p' ||
             game.gameMode === 'lan')
         }
-        canUndo={game.moves.length > 0}
+        canUndo={game.canUndo}
         canReview={game.gameMode !== 'analysis' && game.moves.length > 0}
         canPlayFromHere={game.displayStatus.status === 'playing'}
         soundEnabled={game.soundEnabled}
@@ -2054,15 +2144,7 @@ export function App() {
         lanConnected={lanConnected}
         onFlipBoard={game.flipBoard}
         onResign={handleResign}
-        onRematch={() =>
-          game.gameMode === 'lan'
-            ? lan.offerRematch()
-            : game.gameMode === 'local-2p'
-              ? game.startLocalTwoPlayer()
-              : game.gameMode === 'bot-vs-bot'
-                ? game.startBotVsBot()
-                : game.startNewGame()
-        }
+        onRematch={handleRematch}
         onChangeOpponent={() => {
           setBotsMenuMode(
             game.gameMode === 'bot-vs-bot' ? 'bot-vs-bot' : 'vs-bot'

@@ -21,6 +21,7 @@ import {
   DEFAULT_POSITION,
   analyzePositionStatus,
   buildPgn,
+  computeUndoTargetLength,
   createChessFromMoves,
   getCapturedAndMaterial,
   getTerminalEval,
@@ -137,6 +138,9 @@ export function useChessGame(options?: UseChessGameOptions) {
     status: 'resigned' | 'timeout' | 'draw_agreed';
     winner: PlayerColor | null;
   } | null>(() => restoredSnapshot?.forcedOutcome ?? null);
+  const [matchFinalized, setMatchFinalized] = useState<boolean>(() =>
+    Boolean(restoredSnapshot?.savedFinished)
+  );
   const [lanOpponentName, setLanOpponentName] = useState<string>('Opponent');
 
   // Locked opponent(s) for the active match (cannot be edited mid-game)
@@ -445,27 +449,34 @@ export function useChessGame(options?: UseChessGameOptions) {
     liveStatus.turn,
   ]);
 
-  // Auto-save finished games, record bot progress, and play end-of-game sound
-  useEffect(() => {
+  const undoPlan = useMemo(
+    () =>
+      computeUndoTargetLength({
+        gameMode,
+        moves,
+        playerColor,
+        matchFinalized,
+        hasForcedOutcome: forcedOutcome !== null,
+        baseTurn: baseLiveStatus.turn,
+      }),
+    [
+      gameMode,
+      moves,
+      playerColor,
+      matchFinalized,
+      forcedOutcome,
+      baseLiveStatus.turn,
+    ]
+  );
+
+  const canUndo = undoPlan.allowed;
+
+  const finalizeMatch = useCallback(() => {
     if (gameMode === 'analysis' || liveStatus.status === 'playing') {
       return;
     }
 
-    if (!finishedSoundPlayedRef.current) {
-      finishedSoundPlayedRef.current = true;
-      if (liveStatus.winner) {
-        if (gameMode === 'bot' || gameMode === 'lan') {
-          playChessSound(
-            liveStatus.winner === playerColor ? 'win' : 'loss',
-            soundEnabledRef.current
-          );
-        } else {
-          playChessSound('win', soundEnabledRef.current);
-        }
-      } else {
-        playChessSound('draw', soundEnabledRef.current);
-      }
-    }
+    setMatchFinalized(true);
 
     if (
       savedCurrentGameRef.current ||
@@ -530,6 +541,34 @@ export function useChessGame(options?: UseChessGameOptions) {
     blackBot.name,
     playerColor,
   ]);
+
+  // Play end-of-game sound on terminal states; auto-finalize only for bot-vs-bot and LAN.
+  // Offline bot and local-2p matches wait for explicit finalization so players can undo and try variations.
+  useEffect(() => {
+    if (gameMode === 'analysis' || liveStatus.status === 'playing') {
+      return;
+    }
+
+    if (!finishedSoundPlayedRef.current) {
+      finishedSoundPlayedRef.current = true;
+      if (liveStatus.winner) {
+        if (gameMode === 'bot' || gameMode === 'lan') {
+          playChessSound(
+            liveStatus.winner === playerColor ? 'win' : 'loss',
+            soundEnabledRef.current
+          );
+        } else {
+          playChessSound('win', soundEnabledRef.current);
+        }
+      } else {
+        playChessSound('draw', soundEnabledRef.current);
+      }
+    }
+
+    if (gameMode === 'bot-vs-bot' || gameMode === 'lan') {
+      finalizeMatch();
+    }
+  }, [gameMode, liveStatus.status, liveStatus.winner, playerColor, finalizeMatch]);
 
   // Persist active game session across page reloads
   useEffect(() => {
@@ -856,6 +895,7 @@ export function useChessGame(options?: UseChessGameOptions) {
     setBotChatter(null);
     setPendingPromotion(null);
     setForcedOutcome(null);
+    setMatchFinalized(false);
     localTimeoutEmittedRef.current = false;
     gameIdRef.current = `g-${Date.now()}`;
     savedCurrentGameRef.current = false;
@@ -1068,23 +1108,38 @@ export function useChessGame(options?: UseChessGameOptions) {
   }, [liveStatus.status, liveStatus.turn, gameMode, playerColor]);
 
   const undoMove = useCallback(() => {
-    if (gameMode === 'lan' || moves.length === 0 || forcedOutcome) return;
+    if (!undoPlan.allowed) return;
 
     botRunIdRef.current++;
     engineRef.current?.stopBot();
     setBotThinking(false);
     setPendingPromotion(null);
+    finishedSoundPlayedRef.current = false;
 
-    const lastMove = moves[moves.length - 1];
-    const pliesToRemove =
-      gameMode === 'bot' && lastMove.color !== playerColor && moves.length >= 2
-        ? 2
-        : 1;
-    const nextLength = Math.max(0, moves.length - pliesToRemove);
+    if (forcedOutcome !== null) {
+      if (forcedOutcome.status === 'timeout' && activeTimeControl.initialMs > 0) {
+        const restoreMs = Math.max(15_000, activeTimeControl.incrementMs || 15_000);
+        setClocksMs((prev) => ({
+          w: prev.w <= 0 ? restoreMs : prev.w,
+          b: prev.b <= 0 ? restoreMs : prev.b,
+        }));
+      }
+      setForcedOutcome(null);
+    }
 
-    setMoves((prev) => prev.slice(0, nextLength));
-    setViewIndex(nextLength);
-  }, [moves, gameMode, playerColor, forcedOutcome]);
+    if (undoPlan.nextLength !== moves.length) {
+      setMoves((prev) => prev.slice(0, undoPlan.nextLength));
+      setViewIndex(undoPlan.nextLength);
+    } else {
+      setViewIndex(moves.length);
+    }
+  }, [
+    undoPlan,
+    moves.length,
+    forcedOutcome,
+    activeTimeControl.initialMs,
+    activeTimeControl.incrementMs,
+  ]);
 
   const setCustomElo = useCallback((nextElo: number) => {
     setCustomEloState(clampElo(nextElo));
@@ -1296,7 +1351,10 @@ export function useChessGame(options?: UseChessGameOptions) {
 
   return {
     // Board & history state
+    gameId: gameIdRef.current,
     hasRestoredGame,
+    matchFinalized,
+    canUndo,
     gameMode,
     initialFen,
     moves,
@@ -1357,6 +1415,7 @@ export function useChessGame(options?: UseChessGameOptions) {
     importPosition,
     playFromPosition,
     resignGame,
+    finalizeMatch,
     undoMove,
     toggleSound,
     setTimeControlId,

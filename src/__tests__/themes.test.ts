@@ -5,13 +5,21 @@ import { PIXEL_GRIDS, PieceIcon } from '../components/ChessPieces';
 import type { PieceType, PlayerColor } from '../game/types';
 import { LOCALES } from '../i18n/types';
 import {
+  BOARD_SCALES,
   BOARD_THEMES,
+  DEFAULT_BOARD_SCALE,
   DEFAULT_BOARD_THEME,
   DEFAULT_PIECE_STYLE,
+  DEFAULT_UI_SCALE,
   PIECE_STYLES,
   THEME_COMBOS,
+  UI_SCALES,
+  getBoardScale,
   getBoardTheme,
   getPieceStyle,
+  getUiScale,
+  stepBoardScale,
+  stepUiScale,
 } from '../theme/themes';
 
 const ALL_LOCALES = LOCALES.map((l) => l.code);
@@ -105,5 +113,31 @@ describe('board themes and piece styles', () => {
         }
       }
     }
+  });
+
+  it('defines valid UI and board scale presets with safe fallback and clamped stepping', () => {
+    expect(UI_SCALES.length).toBe(4);
+    expect(BOARD_SCALES.length).toBe(3);
+
+    for (const preset of [...UI_SCALES, ...BOARD_SCALES]) {
+      expect(preset.factor).toBeGreaterThan(0.7);
+      expect(preset.factor).toBeLessThan(1.3);
+      for (const locale of ALL_LOCALES) {
+        expect(preset.names[locale].trim().length).toBeGreaterThan(1);
+      }
+    }
+
+    expect(getUiScale('unknown').id).toBe(DEFAULT_UI_SCALE);
+    expect(getBoardScale('unknown').id).toBe(DEFAULT_BOARD_SCALE);
+
+    expect(stepUiScale('compact', -1)).toBe('compact');
+    expect(stepUiScale('compact', 1)).toBe('normal');
+    expect(stepUiScale('xlarge', 1)).toBe('xlarge');
+    expect(stepUiScale('xlarge', -1)).toBe('large');
+
+    expect(stepBoardScale('compact', -1)).toBe('compact');
+    expect(stepBoardScale('compact', 1)).toBe('normal');
+    expect(stepBoardScale('large', 1)).toBe('large');
+    expect(stepBoardScale('large', -1)).toBe('normal');
   });
 });
