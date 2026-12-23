@@ -38,7 +38,10 @@ import {
   localizeClassification,
   localizeGameStatus,
 } from './i18n/translations';
-import { analyzeGameWithStockfish } from './review/gameReviewRunner';
+import {
+  analyzeGameWithStockfish,
+  type ReviewDepthMode,
+} from './review/gameReviewRunner';
 import {
   CLASSIFICATION_META,
   type GameReviewReport,
@@ -175,6 +178,13 @@ export function App() {
     white: { name: string; rating?: number };
     black: { name: string; rating?: number };
   } | null>(null);
+  const [analysisMeta, setAnalysisMeta] = useState<{
+    openingName?: string | null;
+    sourceUrl?: string | null;
+  } | null>(null);
+  const [reviewDepthMode, setReviewDepthMode] =
+    useState<ReviewDepthMode>('balanced');
+  const [autoPlaying, setAutoPlaying] = useState<boolean>(false);
   const [boardOptionsOpen, setBoardOptionsOpen] = useState<boolean>(false);
   const [initialJoinAddr] = useState<string>(() => getInitialJoinAddress());
   const [lanOpen, setLanOpen] = useState<boolean>(
@@ -332,7 +342,8 @@ export function App() {
   const startReviewForMoves = useCallback(
     async (
       targetMoves: MoveRecord[],
-      startFen: string = DEFAULT_POSITION
+      startFen: string = DEFAULT_POSITION,
+      depthOverride?: ReviewDepthMode
     ) => {
       if (targetMoves.length === 0) return;
       reviewAbortRef.current?.abort();
@@ -357,7 +368,8 @@ export function App() {
           },
           controller.signal,
           locale,
-          startFen
+          startFen,
+          depthOverride ?? reviewDepthMode
         );
 
         if (!controller.signal.aborted) {
@@ -372,7 +384,21 @@ export function App() {
         );
       }
     },
-    [locale, t]
+    [locale, t, reviewDepthMode]
+  );
+
+  const handleChangeReviewDepth = useCallback(
+    (nextMode: ReviewDepthMode) => {
+      setReviewDepthMode(nextMode);
+      if (
+        activeTab === 'analysis' &&
+        game.moves.length > 0 &&
+        (reviewReport !== null || reviewStatus === 'running')
+      ) {
+        void startReviewForMoves(game.moves, game.initialFen, nextMode);
+      }
+    },
+    [activeTab, game.moves, game.initialFen, reviewReport, reviewStatus, startReviewForMoves]
   );
 
   const dailyPuzzle = useMemo(() => {
@@ -550,8 +576,10 @@ export function App() {
   }, [activeReviewedMove]);
 
   const handleSelectTab = (tab: AppTab) => {
+    setAutoPlaying(false);
     if (tab === 'analysis' && game.gameMode !== 'analysis') {
       setAnalysisPlayers(null);
+      setAnalysisMeta(null);
       if (hasActiveGame && game.moves.length > 0) {
         game.openAnalysis(game.moves, game.orientation, game.initialFen);
       } else {
@@ -559,6 +587,7 @@ export function App() {
       }
     } else if (tab === 'play' && game.gameMode === 'analysis') {
       setAnalysisPlayers(null);
+      setAnalysisMeta(null);
       game.startNewGame({
         bot: game.selectedBot,
         side: game.sideChoice,
@@ -572,7 +601,9 @@ export function App() {
     const movesCopy = [...game.moves];
     const orient = game.orientation;
     const startFen = game.initialFen;
+    setAutoPlaying(false);
     setAnalysisPlayers(null);
+    setAnalysisMeta(null);
     game.openAnalysis(movesCopy, orient, startFen);
     setActiveTab('analysis');
     void startReviewForMoves(movesCopy, startFen);
@@ -582,10 +613,45 @@ export function App() {
     (selection: ImportedChessComSelection) => {
       const res = game.importPosition(selection.pgn, selection.orientation);
       if (res.ok) {
+        setAutoPlaying(false);
         setAnalysisPlayers({
           white: selection.white,
           black: selection.black,
         });
+        setAnalysisMeta({
+          openingName: selection.openingName ?? null,
+          sourceUrl: selection.url ?? null,
+        });
+
+        const finalFen =
+          res.moves.length > 0
+            ? res.moves[res.moves.length - 1].fenAfter
+            : res.initialFen;
+        const playerSide = selection.orientation === 'w' ? selection.white : selection.black;
+        const oppSide = selection.orientation === 'w' ? selection.black : selection.white;
+        game.saveExternalGameRecord({
+          id: `chesscom-${selection.id ?? Date.now()}`,
+          dateIso: selection.endTime
+            ? new Date(selection.endTime * 1000).toISOString()
+            : new Date().toISOString(),
+          opponentName: `${selection.white.name} vs ${selection.black.name}`,
+          opponentElo: oppSide.rating ?? playerSide.rating ?? null,
+          playerColor: selection.orientation,
+          mode: 'chesscom',
+          result: selection.scoreLabel ?? '1/2-1/2',
+          statusLabel: selection.terminationLabel || 'Chess.com',
+          initialFen:
+            res.initialFen !== DEFAULT_POSITION ? res.initialFen : undefined,
+          finalFen,
+          moves: res.moves,
+          whiteName: selection.white.name,
+          whiteElo: selection.white.rating,
+          blackName: selection.black.name,
+          blackElo: selection.black.rating,
+          openingName: selection.openingName ?? undefined,
+          sourceUrl: selection.url ?? undefined,
+        });
+
         setActiveTab('analysis');
         setAnalysisSideTab('review');
         if (res.moves.length > 0) {
@@ -601,6 +667,8 @@ export function App() {
     (input: string, autoReview: boolean) => {
       const res = game.importPosition(input);
       if (res.ok) {
+        setAutoPlaying(false);
+        setAnalysisMeta(null);
         const headers = res.headers;
         if (headers?.white || headers?.black) {
           setAnalysisPlayers({
@@ -629,7 +697,122 @@ export function App() {
 
   const openingLabel = game.opening
     ? `${game.opening.eco} · ${localizeOpeningName(game.opening, locale)}`
-    : null;
+    : activeTab === 'analysis' && analysisMeta?.openingName
+      ? analysisMeta.openingName
+      : null;
+
+  const isBoardViewActive = activeTab === 'play' || activeTab === 'analysis';
+
+  // Auto-play replay timer in analysis mode
+  useEffect(() => {
+    if (!autoPlaying) return;
+    if (activeTab !== 'analysis' || game.moves.length === 0) {
+      setAutoPlaying(false);
+      return;
+    }
+    if (game.viewIndex >= game.moves.length) {
+      setAutoPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      game.stepForward();
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [autoPlaying, activeTab, game.viewIndex, game.moves.length, game.stepForward]);
+
+  const toggleAutoPlay = useCallback(() => {
+    if (game.moves.length === 0) return;
+    if (!autoPlaying && game.viewIndex >= game.moves.length) {
+      game.goToStart();
+      setAutoPlaying(true);
+      return;
+    }
+    setAutoPlaying((prev) => !prev);
+  }, [autoPlaying, game]);
+
+  // Global keyboard shortcuts on board views (skip when typing in inputs or inside open dialog)
+  useEffect(() => {
+    if (!isBoardViewActive) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('dialog[open]')) {
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setAutoPlaying(false);
+        game.stepBack();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setAutoPlaying(false);
+        game.stepForward();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setAutoPlaying(false);
+        game.goToStart();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setAutoPlaying(false);
+        game.goToEnd();
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        game.flipBoard();
+      } else if (e.key === ' ' && activeTab === 'analysis' && game.moves.length > 0) {
+        e.preventDefault();
+        toggleAutoPlay();
+      } else if (
+        (e.key === '[' || e.key === ']') &&
+        activeTab === 'analysis' &&
+        reviewReport
+      ) {
+        const keyMoments = reviewReport.moves.filter((m) => m.isKeyMoment);
+        if (keyMoments.length === 0) return;
+        e.preventDefault();
+        setAutoPlaying(false);
+        if (e.key === ']') {
+          const next =
+            keyMoments.find((m) => m.ply > game.viewIndex) ?? keyMoments[0];
+          game.goToPly(next.ply);
+        } else {
+          let prev = keyMoments[keyMoments.length - 1];
+          for (let i = keyMoments.length - 1; i >= 0; i--) {
+            if (keyMoments[i].ply < game.viewIndex) {
+              prev = keyMoments[i];
+              break;
+            }
+          }
+          game.goToPly(prev.ply);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isBoardViewActive, activeTab, game, reviewReport, toggleAutoPlay]);
+
+  const handlePracticeFromPosition = useCallback(
+    (fenBefore: string) => {
+      if (game.playFromPosition(fenBefore)) {
+        setAutoPlaying(false);
+        setAnalysisPlayers(null);
+        setAnalysisMeta(null);
+        setHasActiveGame(true);
+        setActiveTab('play');
+      }
+    },
+    [game]
+  );
 
   const isEvalVisible =
     activeTab === 'analysis' ||
@@ -726,8 +909,46 @@ export function App() {
             }}
             onOpenPuzzles={() => setActiveTab('puzzles')}
             onOpenChessComImport={() => openImportDialog('chesscom')}
+            onOpenSavedGame={(record) => {
+              setAutoPlaying(false);
+              if (record.whiteName || record.blackName) {
+                setAnalysisPlayers({
+                  white: {
+                    name: record.whiteName ?? t('common.white'),
+                    rating: record.whiteElo,
+                  },
+                  black: {
+                    name: record.blackName ?? t('common.black'),
+                    rating: record.blackElo,
+                  },
+                });
+              } else {
+                setAnalysisPlayers(null);
+              }
+              setAnalysisMeta(
+                record.openingName || record.sourceUrl
+                  ? {
+                      openingName: record.openingName ?? null,
+                      sourceUrl: record.sourceUrl ?? null,
+                    }
+                  : null
+              );
+              game.openAnalysis(
+                record.moves,
+                record.playerColor,
+                record.initialFen
+              );
+              setActiveTab('analysis');
+              setAnalysisSideTab('review');
+              if (record.moves.length > 0) {
+                void startReviewForMoves(record.moves, record.initialFen);
+              }
+            }}
+            onDeleteSavedGame={game.deleteSavedGame}
             onOpenAnalysis={(movesToLoad, orient, startFen) => {
+              setAutoPlaying(false);
               setAnalysisPlayers(null);
+              setAnalysisMeta(null);
               game.openAnalysis(movesToLoad, orient, startFen);
               setActiveTab('analysis');
               if (movesToLoad && movesToLoad.length > 0) {
@@ -1576,11 +1797,21 @@ export function App() {
                           viewIndex={game.viewIndex}
                           whiteLabel={analysisPlayers?.white.name}
                           blackLabel={analysisPlayers?.black.name}
+                          openingLabel={openingLabel}
+                          sourceUrl={analysisMeta?.sourceUrl ?? null}
+                          depthMode={reviewDepthMode}
+                          onChangeDepthMode={handleChangeReviewDepth}
+                          autoPlaying={autoPlaying}
+                          onToggleAutoPlay={toggleAutoPlay}
+                          onPracticePosition={handlePracticeFromPosition}
                           onStartReview={() =>
                             startReviewForMoves(game.moves, game.initialFen)
                           }
                           onCancelReview={cancelReview}
-                          onSelectPly={game.goToPly}
+                          onSelectPly={(ply) => {
+                            setAutoPlaying(false);
+                            game.goToPly(ply);
+                          }}
                         />
                       ) : (
                         <>
@@ -1723,11 +1954,22 @@ export function App() {
                   viewIndex={game.viewIndex}
                   whiteLabel={analysisPlayers?.white.name}
                   blackLabel={analysisPlayers?.black.name}
+                  openingLabel={openingLabel}
+                  sourceUrl={analysisMeta?.sourceUrl ?? null}
+                  depthMode={reviewDepthMode}
+                  onChangeDepthMode={handleChangeReviewDepth}
+                  autoPlaying={autoPlaying}
+                  onToggleAutoPlay={toggleAutoPlay}
+                  onPracticePosition={(fenBefore) => {
+                    summaryDialogRef.current?.close();
+                    handlePracticeFromPosition(fenBefore);
+                  }}
                   onStartReview={() =>
                     startReviewForMoves(game.moves, game.initialFen)
                   }
                   onCancelReview={cancelReview}
                   onSelectPly={(ply) => {
+                    setAutoPlaying(false);
                     game.goToPly(ply);
                     summaryDialogRef.current?.close();
                   }}

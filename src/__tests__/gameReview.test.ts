@@ -4,6 +4,8 @@ import type { MoveRecord } from '../game/types';
 import {
   buildGameReviewReport,
   computeMoveAccuracy,
+  estimatePerformanceElo,
+  isMaterialSacrifice,
   scoreToWinPercentWhite,
   uciToSan,
   type PositionAnalysis,
@@ -79,5 +81,85 @@ describe('gameReview classifier', () => {
     expect(report.black.counts.best).toBe(1);
     expect(report.black.counts.blunder).toBe(1);
     expect(report.white.accuracy).toBeGreaterThan(report.black.accuracy);
+    expect(report.white.estimatedElo).toBeGreaterThanOrEqual(400);
+    expect(report.white.estimatedElo).toBeLessThanOrEqual(2800);
+    expect(report.moves[3].fenBefore).toBeTruthy();
+  });
+
+  it('detects brilliant sacrifices and calibrates performance Elo', () => {
+    // Classic piece sacrifice: White rook moves onto a pawn-attacked square winning the attack
+    const fen = '6k1/5ppp/8/8/8/2p5/5PPP/3R2K1 w - - 0 1';
+    const chess = new Chess(fen);
+    const m = chess.move({ from: 'd1', to: 'd3' });
+    const record: MoveRecord = {
+      ply: 1,
+      san: m.san,
+      uci: 'd1d3',
+      from: 'd1',
+      to: 'd3',
+      color: 'w',
+      piece: 'r',
+      fenAfter: chess.fen(),
+    };
+    // Move rook straight onto c3? Better: rook d1->d3 isn't attacked by c3 pawn (c3 attacks d2/b2). Use d2!
+    const chess2 = new Chess(fen);
+    const m2 = chess2.move({ from: 'd1', to: 'd2' });
+    const sacRecord: MoveRecord = {
+      ply: 1,
+      san: m2.san,
+      uci: 'd1d2',
+      from: 'd1',
+      to: 'd2',
+      color: 'w',
+      piece: 'r',
+      fenAfter: chess2.fen(),
+    };
+    expect(isMaterialSacrifice(fen, sacRecord.fenAfter, sacRecord)).toBe(true);
+    expect(isMaterialSacrifice(fen, record.fenAfter, record)).toBe(false);
+
+    const report = buildGameReviewReport(
+      [sacRecord],
+      [
+        { score: { type: 'cp', value: 80 }, bestMoveUci: 'd1d2' },
+        { score: { type: 'cp', value: 450 }, bestMoveUci: null },
+      ],
+      'en',
+      fen
+    );
+    expect(report.moves[0].classification).toBe('brilliant');
+    expect(report.moves[0].isKeyMoment).toBe(true);
+
+    expect(
+      estimatePerformanceElo(
+        96,
+        {
+          brilliant: 1,
+          great: 1,
+          best: 10,
+          excellent: 2,
+          good: 0,
+          inaccuracy: 0,
+          mistake: 0,
+          blunder: 0,
+        },
+        14
+      )
+    ).toBeGreaterThan(2200);
+    expect(
+      estimatePerformanceElo(
+        45,
+        {
+          brilliant: 0,
+          great: 0,
+          best: 1,
+          excellent: 1,
+          good: 2,
+          inaccuracy: 3,
+          mistake: 3,
+          blunder: 4,
+        },
+        14
+      )
+    ).toBeLessThan(1000);
   });
 });

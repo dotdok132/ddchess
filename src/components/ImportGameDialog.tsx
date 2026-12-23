@@ -1,14 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ChessComFetchError,
   fetchChessComArchiveGames,
+  fetchChessComPlayerProfile,
   fetchRecentChessComGames,
+  findChessComGameById,
   loadLastChessComUsername,
+  loadRecentChessComUsernames,
   parseChessComInput,
-  saveLastChessComUsername,
+  removeRecentChessComUsername,
+  saveRecentChessComUsername,
   type ChessComArchiveInfo,
   type ChessComFetchErrorCode,
   type ChessComGameItem,
+  type ChessComPlayerProfile,
+  type ChessComTermination,
   type ChessComTimeClass,
 } from '../game/chessComApi';
 import type { ParseImportedGameResult } from '../game/chessHelpers';
@@ -19,6 +25,12 @@ import type { TranslationKey } from '../i18n/translations';
 export type ImportDialogTab = 'chesscom' | 'pgn';
 
 export interface ImportedChessComSelection {
+  id?: string;
+  url?: string;
+  openingName?: string | null;
+  scoreLabel?: '1-0' | '0-1' | '1/2-1/2';
+  terminationLabel?: string;
+  endTime?: number;
   pgn: string;
   orientation: PlayerColor;
   white: { name: string; rating?: number };
@@ -55,6 +67,23 @@ function getTimeClassKey(tc: ChessComTimeClass): TranslationKey {
       return 'import.classDaily';
     default:
       return 'import.classOther';
+  }
+}
+
+function getTerminationKey(term: ChessComTermination): TranslationKey | null {
+  switch (term) {
+    case 'checkmate':
+      return 'import.termCheckmate';
+    case 'resigned':
+      return 'import.termResigned';
+    case 'timeout':
+      return 'import.termTimeout';
+    case 'abandoned':
+      return 'import.termAbandoned';
+    case 'draw':
+      return 'import.termDraw';
+    default:
+      return null;
   }
 }
 
@@ -97,6 +126,7 @@ export function ImportGameDialog({
 }: ImportGameDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fetchAbortRef = useRef<AbortController | null>(null);
+  const autoLoadedRef = useRef(false);
   const { locale, t } = useI18n();
 
   const [tab, setTab] = useState<ImportDialogTab>(initialTab);
@@ -109,17 +139,80 @@ export function ImportGameDialog({
   // Chess.com tab state
   const [usernameInput, setUsernameInput] = useState('');
   const [activeUsername, setActiveUsername] = useState('');
+  const [recentUsers, setRecentUsers] = useState<string[]>(() =>
+    loadRecentChessComUsernames()
+  );
+  const [profile, setProfile] = useState<ChessComPlayerProfile | null>(null);
+  const [avatarBroken, setAvatarBroken] = useState(false);
   const [archives, setArchives] = useState<ChessComArchiveInfo[]>([]);
+  const [loadedArchivesCount, setLoadedArchivesCount] = useState(0);
   const [selectedArchiveUrl, setSelectedArchiveUrl] = useState<string>('recent');
   const [games, setGames] = useState<ChessComGameItem[]>([]);
   const [timeClassFilter, setTimeClassFilter] = useState<'all' | ChessComTimeClass>('all');
+  const [outcomeFilter, setOutcomeFilter] = useState<'all' | 'win' | 'loss' | 'draw'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [chessComError, setChessComError] = useState<string | null>(null);
 
-  const abortFetch = () => {
+  const abortFetch = useCallback(() => {
     fetchAbortRef.current?.abort();
     fetchAbortRef.current = null;
-  };
+  }, []);
+
+  const loadUserRecent = useCallback(
+    async (username: string) => {
+      abortFetch();
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
+
+      setLoading(true);
+      setLoadingMore(false);
+      setChessComError(null);
+      setTimeClassFilter('all');
+      setOutcomeFilter('all');
+      setSearchQuery('');
+      setSelectedArchiveUrl('recent');
+      setAvatarBroken(false);
+
+      const profilePromise = fetchChessComPlayerProfile(username, {
+        signal: controller.signal,
+      }).catch(() => null);
+
+      try {
+        const result = await fetchRecentChessComGames(username, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+
+        const updatedRecent = saveRecentChessComUsername(username);
+        setRecentUsers(updatedRecent);
+        setActiveUsername(username);
+        setArchives(result.archives);
+        setLoadedArchivesCount(result.loadedArchivesCount);
+        setGames(result.games);
+
+        const loadedProfile = await profilePromise;
+        if (!controller.signal.aborted) {
+          setProfile(loadedProfile);
+        }
+      } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
+        const code = err instanceof ChessComFetchError ? err.code : 'network';
+        setChessComError(t(getFetchErrorKey(code)));
+        setGames([]);
+        setArchives([]);
+        setLoadedArchivesCount(0);
+        setProfile(null);
+      } finally {
+        if (fetchAbortRef.current === controller) {
+          fetchAbortRef.current = null;
+          setLoading(false);
+        }
+      }
+    },
+    [abortFetch, t]
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -130,20 +223,33 @@ export function ImportGameDialog({
       setText('');
       setPgnError(null);
       setChessComError(null);
-      setUsernameInput((prev) => prev || loadLastChessComUsername());
+      setRecentUsers(loadRecentChessComUsernames());
+      const last = loadLastChessComUsername();
+      setUsernameInput((prev) => prev || last);
       dialog.showModal();
+
+      if (
+        initialTab === 'chesscom' &&
+        last &&
+        games.length === 0 &&
+        !autoLoadedRef.current
+      ) {
+        autoLoadedRef.current = true;
+        void loadUserRecent(last);
+      }
     } else if (!open && dialog.open) {
       abortFetch();
       setLoading(false);
+      setLoadingMore(false);
       dialog.close();
     }
-  }, [open, initialTab]);
+  }, [open, initialTab, games.length, loadUserRecent, abortFetch]);
 
   useEffect(() => {
     return () => {
       abortFetch();
     };
-  }, []);
+  }, [abortFetch]);
 
   const dateFormatter = useMemo(() => {
     const intlLocale = locale === 'tok' ? 'en' : locale;
@@ -168,13 +274,36 @@ export function ImportGameDialog({
   }, [games]);
 
   const filteredGames = useMemo(() => {
-    if (timeClassFilter === 'all') return games;
-    return games.filter((g) => g.timeClass === timeClassFilter);
-  }, [games, timeClassFilter]);
+    const needle = searchQuery.trim().toLowerCase();
+    return games.filter((g) => {
+      if (timeClassFilter !== 'all' && g.timeClass !== timeClassFilter) {
+        return false;
+      }
+      if (outcomeFilter !== 'all' && g.playerOutcome !== outcomeFilter) {
+        return false;
+      }
+      if (needle) {
+        const hay = `${g.white.username} ${g.black.username} ${g.openingName ?? ''}`.toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [games, timeClassFilter, outcomeFilter, searchQuery]);
+
+  const getTerminationText = (term: ChessComTermination): string => {
+    const key = getTerminationKey(term);
+    return key ? t(key) : '';
+  };
 
   const selectChessComGame = (game: ChessComGameItem) => {
     setChessComError(null);
     const res = onImportChessComGame({
+      id: game.id,
+      url: game.url,
+      openingName: game.openingName,
+      scoreLabel: game.scoreLabel,
+      terminationLabel: getTerminationText(game.termination),
+      endTime: game.endTime,
       pgn: game.pgn,
       orientation: game.searchedPlayerColor,
       white: { name: game.white.username, rating: game.white.rating },
@@ -218,38 +347,75 @@ export function ImportGameDialog({
       const matched = games.find((g) => g.id === parsed.gameId);
       if (matched) {
         selectChessComGame(matched);
-      } else {
-        setChessComError(t('import.errGameUrlNeedsUsername'));
+        return;
       }
+
+      const knownUser = activeUsername || loadLastChessComUsername();
+      if (knownUser) {
+        abortFetch();
+        const controller = new AbortController();
+        fetchAbortRef.current = controller;
+        setLoading(true);
+        try {
+          const found = await findChessComGameById(knownUser, parsed.gameId, {
+            signal: controller.signal,
+            maxArchives: 4,
+          });
+          if (controller.signal.aborted) return;
+          if (found) {
+            selectChessComGame(found);
+            return;
+          }
+        } catch (err) {
+          if (controller.signal.aborted || isAbortError(err)) return;
+        } finally {
+          if (fetchAbortRef.current === controller) {
+            fetchAbortRef.current = null;
+            setLoading(false);
+          }
+        }
+      }
+
+      setChessComError(t('import.errGameUrlNeedsUsername'));
       return;
     }
 
-    const username = parsed.username;
+    await loadUserRecent(parsed.username);
+  };
+
+  const handleArchiveChange = async (nextValue: string) => {
+    setSelectedArchiveUrl(nextValue);
+    if (!activeUsername) return;
+
+    if (nextValue === 'recent') {
+      await loadUserRecent(activeUsername);
+      return;
+    }
+
     abortFetch();
     const controller = new AbortController();
     fetchAbortRef.current = controller;
 
     setLoading(true);
+    setLoadingMore(false);
+    setChessComError(null);
     setTimeClassFilter('all');
-    setSelectedArchiveUrl('recent');
+    setOutcomeFilter('all');
 
     try {
-      const result = await fetchRecentChessComGames(username, {
+      const list = await fetchChessComArchiveGames(nextValue, activeUsername, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-
-      saveLastChessComUsername(username);
-      setActiveUsername(username);
-      setArchives(result.archives);
-      setGames(result.games);
+      setGames(list);
+      if (list.length === 0) {
+        setChessComError(t('import.errNoGames'));
+      }
     } catch (err) {
       if (controller.signal.aborted || isAbortError(err)) return;
-      const code =
-        err instanceof ChessComFetchError ? err.code : 'network';
+      const code = err instanceof ChessComFetchError ? err.code : 'network';
       setChessComError(t(getFetchErrorKey(code)));
       setGames([]);
-      setArchives([]);
     } finally {
       if (fetchAbortRef.current === controller) {
         fetchAbortRef.current = null;
@@ -258,45 +424,48 @@ export function ImportGameDialog({
     }
   };
 
-  const handleArchiveChange = async (nextValue: string) => {
-    setSelectedArchiveUrl(nextValue);
-    if (!activeUsername) return;
+  const handleLoadOlderMonth = async () => {
+    if (
+      !activeUsername ||
+      selectedArchiveUrl !== 'recent' ||
+      loadedArchivesCount >= archives.length
+    ) {
+      return;
+    }
+    const nextArchive = archives[loadedArchivesCount];
+    if (!nextArchive) return;
 
     abortFetch();
     const controller = new AbortController();
     fetchAbortRef.current = controller;
-
-    setLoading(true);
+    setLoadingMore(true);
     setChessComError(null);
-    setTimeClassFilter('all');
 
     try {
-      const list =
-        nextValue === 'recent'
-          ? (
-              await fetchRecentChessComGames(activeUsername, {
-                signal: controller.signal,
-              })
-            ).games
-          : await fetchChessComArchiveGames(nextValue, activeUsername, {
-              signal: controller.signal,
-            });
-
+      const olderGames = await fetchChessComArchiveGames(
+        nextArchive.url,
+        activeUsername,
+        { signal: controller.signal }
+      );
       if (controller.signal.aborted) return;
-      setGames(list);
-      if (list.length === 0) {
-        setChessComError(t('import.errNoGames'));
-      }
+
+      setLoadedArchivesCount((prev) => prev + 1);
+      setGames((prev) => {
+        const map = new Map<string, ChessComGameItem>();
+        for (const item of prev) map.set(item.id, item);
+        for (const item of olderGames) {
+          if (!map.has(item.id)) map.set(item.id, item);
+        }
+        return Array.from(map.values()).sort((a, b) => b.endTime - a.endTime);
+      });
     } catch (err) {
       if (controller.signal.aborted || isAbortError(err)) return;
-      const code =
-        err instanceof ChessComFetchError ? err.code : 'network';
+      const code = err instanceof ChessComFetchError ? err.code : 'network';
       setChessComError(t(getFetchErrorKey(code)));
-      setGames([]);
     } finally {
       if (fetchAbortRef.current === controller) {
         fetchAbortRef.current = null;
-        setLoading(false);
+        setLoadingMore(false);
       }
     }
   };
@@ -311,6 +480,11 @@ export function ImportGameDialog({
         return t('import.outcomeDraw');
     }
   };
+
+  const canLoadOlder =
+    selectedArchiveUrl === 'recent' &&
+    loadedArchivesCount < archives.length &&
+    archives.length > 0;
 
   return (
     <dialog
@@ -411,6 +585,97 @@ export function ImportGameDialog({
             </form>
           </search>
 
+          {recentUsers.length > 0 && (
+            <div className="chesscom-recent-row">
+              <span className="chesscom-recent-label">
+                {t('import.recentUsers')}:
+              </span>
+              <div className="chesscom-recent-chips">
+                {recentUsers.map((user) => (
+                  <span key={user} className="chesscom-recent-chip">
+                    <button
+                      type="button"
+                      className={`chesscom-recent-name ${
+                        activeUsername === user ? 'is-active' : ''
+                      }`}
+                      disabled={loading}
+                      onClick={() => {
+                        setUsernameInput(user);
+                        void loadUserRecent(user);
+                      }}
+                    >
+                      {user}
+                    </button>
+                    <button
+                      type="button"
+                      className="chesscom-recent-remove"
+                      aria-label={t('import.removeRecent', { name: user })}
+                      onClick={() =>
+                        setRecentUsers(removeRecentChessComUsername(user))
+                      }
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {profile && (
+            <div className="chesscom-profile-card">
+              {profile.avatar && !avatarBroken ? (
+                <img
+                  src={profile.avatar}
+                  alt={profile.username}
+                  className="chesscom-avatar"
+                  onError={() => setAvatarBroken(true)}
+                />
+              ) : (
+                <span className="chesscom-avatar-fallback" aria-hidden="true">
+                  {profile.username.slice(0, 2).toUpperCase()}
+                </span>
+              )}
+              <div className="chesscom-profile-info">
+                <div className="chesscom-profile-name-row">
+                  {profile.title && (
+                    <span className="chesscom-title-badge">{profile.title}</span>
+                  )}
+                  <strong className="chesscom-profile-name">
+                    {profile.username}
+                  </strong>
+                  {profile.name && (
+                    <span className="chesscom-profile-realname">
+                      {profile.name}
+                    </span>
+                  )}
+                </div>
+                <div className="chesscom-ratings-row">
+                  {profile.ratings.bullet !== undefined && (
+                    <span className="chesscom-rating-chip">
+                      {t('import.classBullet')} <strong>{profile.ratings.bullet}</strong>
+                    </span>
+                  )}
+                  {profile.ratings.blitz !== undefined && (
+                    <span className="chesscom-rating-chip">
+                      {t('import.classBlitz')} <strong>{profile.ratings.blitz}</strong>
+                    </span>
+                  )}
+                  {profile.ratings.rapid !== undefined && (
+                    <span className="chesscom-rating-chip">
+                      {t('import.classRapid')} <strong>{profile.ratings.rapid}</strong>
+                    </span>
+                  )}
+                  {profile.ratings.daily !== undefined && (
+                    <span className="chesscom-rating-chip">
+                      {t('import.classDaily')} <strong>{profile.ratings.daily}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {chessComError && (
             <p className="import-error" role="alert">
               {chessComError}
@@ -419,51 +684,83 @@ export function ImportGameDialog({
 
           {(games.length > 0 || archives.length > 0) && (
             <>
-              <div className="chesscom-filters-row">
-                <div
-                  className="chesscom-filter-pills"
-                  role="group"
-                  aria-label={t('import.filterAll')}
-                >
-                  <button
-                    type="button"
-                    className={`chesscom-filter-pill ${
-                      timeClassFilter === 'all' ? 'is-selected' : ''
-                    }`}
-                    onClick={() => setTimeClassFilter('all')}
+              <div className="chesscom-controls-stack">
+                <input
+                  type="search"
+                  className="lan-input chesscom-search-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('import.searchPlaceholder')}
+                  aria-label={t('import.searchPlaceholder')}
+                />
+
+                <div className="chesscom-filters-row">
+                  <div
+                    className="chesscom-filter-pills"
+                    role="group"
+                    aria-label={t('import.filterAll')}
                   >
-                    {t('import.filterAll')}
-                  </button>
-                  {availableTimeClasses.map((tc) => (
                     <button
-                      key={tc}
                       type="button"
                       className={`chesscom-filter-pill ${
-                        timeClassFilter === tc ? 'is-selected' : ''
+                        timeClassFilter === 'all' ? 'is-selected' : ''
                       }`}
-                      onClick={() => setTimeClassFilter(tc)}
+                      onClick={() => setTimeClassFilter('all')}
                     >
-                      {t(getTimeClassKey(tc))}
+                      {t('import.filterAll')}
+                    </button>
+                    {availableTimeClasses.map((tc) => (
+                      <button
+                        key={tc}
+                        type="button"
+                        className={`chesscom-filter-pill ${
+                          timeClassFilter === tc ? 'is-selected' : ''
+                        }`}
+                        onClick={() => setTimeClassFilter(tc)}
+                      >
+                        {t(getTimeClassKey(tc))}
+                      </button>
+                    ))}
+                  </div>
+
+                  {archives.length > 0 && (
+                    <select
+                      className="chesscom-month-select"
+                      aria-label={t('import.archiveLabel')}
+                      value={selectedArchiveUrl}
+                      disabled={loading || loadingMore}
+                      onChange={(e) => void handleArchiveChange(e.target.value)}
+                    >
+                      <option value="recent">{t('import.archiveRecent')}</option>
+                      {archives.map((arch) => (
+                        <option key={arch.url} value={arch.url}>
+                          {arch.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="chesscom-filter-pills" role="group">
+                  {(['all', 'win', 'loss', 'draw'] as const).map((out) => (
+                    <button
+                      key={out}
+                      type="button"
+                      className={`chesscom-filter-pill ${
+                        outcomeFilter === out ? 'is-selected' : ''
+                      }`}
+                      onClick={() => setOutcomeFilter(out)}
+                    >
+                      {out === 'all'
+                        ? t('import.outcomeAll')
+                        : out === 'win'
+                          ? t('import.outcomeWin')
+                          : out === 'loss'
+                            ? t('import.outcomeLoss')
+                            : t('import.outcomeDraw')}
                     </button>
                   ))}
                 </div>
-
-                {archives.length > 0 && (
-                  <select
-                    className="chesscom-month-select"
-                    aria-label={t('import.archiveLabel')}
-                    value={selectedArchiveUrl}
-                    disabled={loading}
-                    onChange={(e) => void handleArchiveChange(e.target.value)}
-                  >
-                    <option value="recent">{t('import.archiveRecent')}</option>
-                    {archives.map((arch) => (
-                      <option key={arch.url} value={arch.url}>
-                        {arch.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
               </div>
 
               <p className="chesscom-status" role="status" aria-live="polite">
@@ -491,11 +788,22 @@ export function ImportGameDialog({
                       t(getTimeClassKey(game.timeClass)),
                       game.timeControl,
                     ].filter(Boolean);
+                    const termText = getTerminationText(game.termination);
+                    const movesText =
+                      game.movesCount > 0
+                        ? `${game.movesCount} ${t('common.movesUnit')}`
+                        : '';
                     const metaParts = [
                       tcParts.join(' · '),
+                      movesText,
+                      termText,
                       dateLabel,
-                      game.openingName,
                     ].filter(Boolean);
+                    const playerCap = game.chessComAccuracy
+                      ? game.searchedPlayerColor === 'w'
+                        ? game.chessComAccuracy.white
+                        : game.chessComAccuracy.black
+                      : null;
 
                     return (
                       <button
@@ -532,6 +840,22 @@ export function ImportGameDialog({
                           <span className="chesscom-meta">
                             {metaParts.join(' · ')}
                           </span>
+                          {(game.openingName || playerCap !== null) && (
+                            <span className="chesscom-sub-meta">
+                              {game.openingName && (
+                                <span className="chesscom-opening-tag">
+                                  {game.openingName}
+                                </span>
+                              )}
+                              {playerCap !== null && (
+                                <span className="chesscom-cap-pill">
+                                  {t('import.capBadge', {
+                                    acc: playerCap.toFixed(1),
+                                  })}
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </span>
 
                         <span className="chesscom-analyze-cta">
@@ -540,6 +864,21 @@ export function ImportGameDialog({
                       </button>
                     );
                   })}
+
+                  {canLoadOlder && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm btn-full chesscom-load-more-btn"
+                      disabled={loadingMore || loading}
+                      onClick={() => void handleLoadOlderMonth()}
+                    >
+                      {loadingMore
+                        ? t('import.loadingBtn')
+                        : t('import.loadMoreMonth', {
+                            month: archives[loadedArchivesCount]?.label ?? '',
+                          })}
+                    </button>
+                  )}
                 </div>
               )}
             </>

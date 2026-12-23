@@ -67,37 +67,6 @@ export function MoveHistory({
     }
   }, [viewIndex]);
 
-  // Keyboard navigation (skip if focus is inside form controls or dialog)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT')
-      ) {
-        return;
-      }
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        onStepBack();
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        onStepForward();
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        onGoToStart();
-      } else if (e.key === 'End') {
-        e.preventDefault();
-        onGoToEnd();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onStepBack, onStepForward, onGoToStart, onGoToEnd]);
-
   const handleCopyPgn = async () => {
     try {
       await navigator.clipboard.writeText(pgn);

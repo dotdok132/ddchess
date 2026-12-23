@@ -14,12 +14,24 @@ import {
   type PositionAnalysis,
 } from './reviewClassifier';
 
+export type ReviewDepthMode = 'fast' | 'balanced' | 'deep';
+
+export const REVIEW_DEPTH_CONFIG: Record<
+  ReviewDepthMode,
+  { depth: number; movetime: number }
+> = {
+  fast: { depth: 10, movetime: 110 },
+  balanced: { depth: 12, movetime: 200 },
+  deep: { depth: 15, movetime: 420 },
+};
+
 export async function analyzeGameWithStockfish(
   moves: MoveRecord[],
   onProgress: (completed: number, total: number) => void,
   signal: AbortSignal,
   locale: Locale = 'ru',
-  initialFen: string = DEFAULT_POSITION
+  initialFen: string = DEFAULT_POSITION,
+  depthMode: ReviewDepthMode = 'balanced'
 ): Promise<GameReviewReport> {
   if (signal.aborted) {
     throw new DOMException('Game review aborted', 'AbortError');
@@ -66,10 +78,11 @@ export async function analyzeGameWithStockfish(
       const sideToMove = chess.turn();
       let deepestInfo: ParsedInfoLine | null = null;
 
+      const depthCfg = REVIEW_DEPTH_CONFIG[depthMode];
       const result = await client.search({
         fen,
-        depth: 11,
-        movetime: 180,
+        depth: depthCfg.depth,
+        movetime: depthCfg.movetime,
         options: {
           UCI_LimitStrength: false,
           MultiPV: 1,

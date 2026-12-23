@@ -113,5 +113,19 @@ describe('coachExplainer', () => {
     });
 
     expect(positive).toContain('конь выходит на активную позицию f3');
+
+    const brilliant = explainReviewedMove({
+      fenBefore: startFen,
+      fenAfter,
+      playedMove: record,
+      classification: 'brilliant',
+      evalBefore: { type: 'cp', value: 40 },
+      evalAfter: { type: 'cp', value: 320 },
+      bestMoveUci: 'g1f3',
+      bestMoveSan: null,
+      refutationPv: [],
+      locale: 'en',
+    });
+    expect(brilliant.toLowerCase()).toContain('brilliant');
   });
 });

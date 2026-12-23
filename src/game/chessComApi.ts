@@ -2,6 +2,14 @@ import type { PlayerColor } from './types';
 
 export type ChessComTimeClass = 'bullet' | 'blitz' | 'rapid' | 'daily' | 'other';
 
+export type ChessComTermination =
+  | 'checkmate'
+  | 'resigned'
+  | 'timeout'
+  | 'abandoned'
+  | 'draw'
+  | 'other';
+
 export interface ChessComArchiveInfo {
   url: string;
   year: number;
@@ -13,6 +21,20 @@ export interface ChessComPlayerInfo {
   username: string;
   rating?: number;
   result: string;
+}
+
+export interface ChessComPlayerProfile {
+  username: string;
+  name?: string;
+  title?: string;
+  avatar?: string;
+  url?: string;
+  ratings: {
+    bullet?: number;
+    blitz?: number;
+    rapid?: number;
+    daily?: number;
+  };
 }
 
 export interface ChessComGameItem {
@@ -29,6 +51,9 @@ export interface ChessComGameItem {
   playerOutcome: 'win' | 'loss' | 'draw';
   scoreLabel: '1-0' | '0-1' | '1/2-1/2';
   openingName: string | null;
+  movesCount: number;
+  termination: ChessComTermination;
+  chessComAccuracy?: { white: number; black: number };
 }
 
 export type ChessComFetchErrorCode =
@@ -62,6 +87,8 @@ export interface ChessComFetchOptions {
 }
 
 const LAST_USERNAME_KEY = 'ddchess_chesscom_username_v1';
+const RECENT_USERNAMES_KEY = 'ddchess_chesscom_recent_v1';
+const MAX_RECENT_USERNAMES = 6;
 const GAME_URL_RE =
   /(?:https?:\/\/)?(?:www\.)?chess\.com\/(?:analysis\/)?(?:game\/(?:live|daily)|live\/game)\/(\d+)/i;
 const PROFILE_URL_RE =
@@ -69,6 +96,7 @@ const PROFILE_URL_RE =
 const USERNAME_RE = /^[a-zA-Z0-9_-]{2,30}$/;
 const ARCHIVE_URL_RE = /\/games\/(\d{4})\/(\d{2})$/;
 const PGN_FIRST_MOVE_RE = /\b1\.\s*\S+/;
+const PGN_MOVE_NUMBER_RE = /(?:^|\s)(\d+)\.(?!\.)/g;
 
 export function extractChessComGameId(url: string): string | null {
   const match = url.match(GAME_URL_RE);
@@ -149,6 +177,24 @@ export function extractOpeningFromEcoUrl(ecoUrl?: string): string | null {
   return name.length > 0 ? name : null;
 }
 
+export function countPgnFullMoves(pgn: string): number {
+  if (!pgn) return 0;
+  // Strip PGN header tags and brace comments before scanning move numbers
+  const body = pgn
+    .replace(/^\[[^\]]*\]\s*$/gm, '')
+    .replace(/\{[^}]*\}/g, ' ');
+  let maxMove = 0;
+  PGN_MOVE_NUMBER_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PGN_MOVE_NUMBER_RE.exec(body)) !== null) {
+    const n = Number(match[1]);
+    if (Number.isInteger(n) && n > maxMove) {
+      maxMove = n;
+    }
+  }
+  return maxMove;
+}
+
 export function classifyChessComResult(
   whiteResult: string,
   blackResult: string
@@ -163,6 +209,35 @@ export function classifyChessComResult(
     return { scoreLabel: '0-1', winner: 'b' };
   }
   return { scoreLabel: '1/2-1/2', winner: null };
+}
+
+const DRAW_RESULTS = new Set([
+  'agreed',
+  'repetition',
+  'stalemate',
+  'insufficient',
+  '50move',
+  'timevsinsufficient',
+]);
+
+export function classifyTermination(
+  whiteResult: string,
+  blackResult: string
+): ChessComTermination {
+  const w = whiteResult.toLowerCase();
+  const b = blackResult.toLowerCase();
+
+  if (DRAW_RESULTS.has(w) || DRAW_RESULTS.has(b)) {
+    return 'draw';
+  }
+
+  const loser = w === 'win' ? b : b === 'win' ? w : '';
+  if (loser === 'checkmated') return 'checkmate';
+  if (loser === 'resigned') return 'resigned';
+  if (loser === 'timeout') return 'timeout';
+  if (loser === 'abandoned') return 'abandoned';
+  if (!loser && w !== 'win' && b !== 'win') return 'draw';
+  return 'other';
 }
 
 export function parseArchiveUrl(url: string): ChessComArchiveInfo | null {
@@ -243,6 +318,22 @@ export function normalizeChessComGames(
 
     const ecoUrl = typeof g.eco === 'string' ? g.eco : undefined;
 
+    let chessComAccuracy: ChessComGameItem['chessComAccuracy'];
+    if (g.accuracies && typeof g.accuracies === 'object') {
+      const acc = g.accuracies as Record<string, unknown>;
+      if (
+        typeof acc.white === 'number' &&
+        Number.isFinite(acc.white) &&
+        typeof acc.black === 'number' &&
+        Number.isFinite(acc.black)
+      ) {
+        chessComAccuracy = {
+          white: Math.round(acc.white * 10) / 10,
+          black: Math.round(acc.black * 10) / 10,
+        };
+      }
+    }
+
     items.push({
       id,
       url,
@@ -259,6 +350,9 @@ export function normalizeChessComGames(
       playerOutcome,
       scoreLabel,
       openingName: extractOpeningFromEcoUrl(ecoUrl),
+      movesCount: countPgnFullMoves(g.pgn),
+      termination: classifyTermination(whiteResult, blackResult),
+      ...(chessComAccuracy ? { chessComAccuracy } : {}),
     });
   }
 
@@ -356,7 +450,11 @@ export async function fetchChessComArchiveGames(
 export async function fetchRecentChessComGames(
   username: string,
   options?: ChessComFetchOptions
-): Promise<{ archives: ChessComArchiveInfo[]; games: ChessComGameItem[] }> {
+): Promise<{
+  archives: ChessComArchiveInfo[];
+  loadedArchivesCount: number;
+  games: ChessComGameItem[];
+}> {
   const archives = await fetchChessComArchives(username, options);
   if (archives.length === 0) {
     throw new ChessComFetchError('no_games');
@@ -371,13 +469,16 @@ export async function fetchRecentChessComGames(
     }
   };
 
+  let loadedArchivesCount = 1;
   addGames(await fetchChessComArchiveGames(archives[0].url, username, options));
 
   if (mergedMap.size < 15 && archives.length > 1) {
+    loadedArchivesCount = 2;
     addGames(await fetchChessComArchiveGames(archives[1].url, username, options));
   }
 
   if (mergedMap.size === 0 && archives.length > 2) {
+    loadedArchivesCount = 3;
     addGames(await fetchChessComArchiveGames(archives[2].url, username, options));
   }
 
@@ -386,7 +487,83 @@ export async function fetchRecentChessComGames(
     throw new ChessComFetchError('no_games');
   }
 
-  return { archives, games };
+  return { archives, loadedArchivesCount, games };
+}
+
+function readRating(statsObj: Record<string, unknown>, key: string): number | undefined {
+  const section = statsObj[key];
+  if (!section || typeof section !== 'object') return undefined;
+  const last = (section as Record<string, unknown>).last;
+  if (!last || typeof last !== 'object') return undefined;
+  const rating = (last as Record<string, unknown>).rating;
+  if (typeof rating === 'number' && Number.isFinite(rating) && rating > 0) {
+    return Math.round(rating);
+  }
+  return undefined;
+}
+
+export async function fetchChessComPlayerProfile(
+  username: string,
+  options?: ChessComFetchOptions
+): Promise<ChessComPlayerProfile | null> {
+  const normalized = username.trim().toLowerCase();
+  if (!normalized || !USERNAME_RE.test(normalized)) {
+    return null;
+  }
+
+  const base = `https://api.chess.com/pub/player/${encodeURIComponent(normalized)}`;
+  const [profileRes, statsRes] = await Promise.allSettled([
+    fetchJson(base, options),
+    fetchJson(`${base}/stats`, options),
+  ]);
+
+  if (profileRes.status === 'rejected' && statsRes.status === 'rejected') {
+    return null;
+  }
+
+  const p =
+    profileRes.status === 'fulfilled' && profileRes.value && typeof profileRes.value === 'object'
+      ? (profileRes.value as Record<string, unknown>)
+      : {};
+  const s =
+    statsRes.status === 'fulfilled' && statsRes.value && typeof statsRes.value === 'object'
+      ? (statsRes.value as Record<string, unknown>)
+      : {};
+
+  return {
+    username: typeof p.username === 'string' && p.username.trim() ? p.username.trim() : normalized,
+    ...(typeof p.name === 'string' && p.name.trim() ? { name: p.name.trim() } : {}),
+    ...(typeof p.title === 'string' && p.title.trim() ? { title: p.title.trim() } : {}),
+    ...(typeof p.avatar === 'string' && p.avatar.trim() ? { avatar: p.avatar.trim() } : {}),
+    ...(typeof p.url === 'string' && p.url.trim() ? { url: p.url.trim() } : {}),
+    ratings: {
+      ...(readRating(s, 'chess_bullet') !== undefined ? { bullet: readRating(s, 'chess_bullet') } : {}),
+      ...(readRating(s, 'chess_blitz') !== undefined ? { blitz: readRating(s, 'chess_blitz') } : {}),
+      ...(readRating(s, 'chess_rapid') !== undefined ? { rapid: readRating(s, 'chess_rapid') } : {}),
+      ...(readRating(s, 'chess_daily') !== undefined ? { daily: readRating(s, 'chess_daily') } : {}),
+    },
+  };
+}
+
+export async function findChessComGameById(
+  username: string,
+  gameId: string,
+  options?: ChessComFetchOptions & { maxArchives?: number }
+): Promise<ChessComGameItem | null> {
+  const maxArchives = options?.maxArchives ?? 4;
+  const archives = await fetchChessComArchives(username, options);
+  const slice = archives.slice(0, maxArchives);
+
+  for (const arch of slice) {
+    if (options?.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    const games = await fetchChessComArchiveGames(arch.url, username, options);
+    const match = games.find((g) => g.id === gameId);
+    if (match) return match;
+  }
+
+  return null;
 }
 
 export function loadLastChessComUsername(): string {
@@ -408,4 +585,64 @@ export function saveLastChessComUsername(username: string): void {
   } catch {
     // Ignore storage errors
   }
+}
+
+export function loadRecentChessComUsernames(): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(RECENT_USERNAMES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map((item) => item.trim().toLowerCase());
+        return Array.from(new Set(cleaned)).slice(0, MAX_RECENT_USERNAMES);
+      }
+    }
+  } catch {
+    // Fall through to legacy single username key
+  }
+
+  const last = loadLastChessComUsername().trim().toLowerCase();
+  return last ? [last] : [];
+}
+
+export function saveRecentChessComUsername(username: string): string[] {
+  const cleaned = username.trim().toLowerCase();
+  if (!cleaned) return loadRecentChessComUsernames();
+
+  saveLastChessComUsername(cleaned);
+  const existing = loadRecentChessComUsernames().filter((u) => u !== cleaned);
+  const next = [cleaned, ...existing].slice(0, MAX_RECENT_USERNAMES);
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(RECENT_USERNAMES_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return next;
+}
+
+export function removeRecentChessComUsername(username: string): string[] {
+  const cleaned = username.trim().toLowerCase();
+  const next = loadRecentChessComUsernames().filter((u) => u !== cleaned);
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(RECENT_USERNAMES_KEY, JSON.stringify(next));
+      if (loadLastChessComUsername().trim().toLowerCase() === cleaned) {
+        if (next.length > 0) {
+          localStorage.setItem(LAST_USERNAME_KEY, next[0]);
+        } else {
+          localStorage.removeItem(LAST_USERNAME_KEY);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return next;
 }

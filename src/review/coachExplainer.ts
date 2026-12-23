@@ -3,6 +3,7 @@ import type { EvalScore, MoveRecord, PieceType } from '../game/types';
 import type { Locale } from '../i18n/types';
 
 export type CoachClassification =
+  | 'brilliant'
   | 'great'
   | 'best'
   | 'excellent'
@@ -332,6 +333,19 @@ function describePositiveMove(
   classification: CoachClassification,
   locale: Locale
 ): string {
+  if (classification === 'brilliant') {
+    if (locale === 'uk') {
+      return `Блискуча жертва! Ходом ${playedMove.san} ти створюєш нищівну тактику й перехоплюєш партію.`;
+    }
+    if (locale === 'en') {
+      return `Brilliant sacrifice! ${playedMove.san} unleashes decisive tactics and turns the game in your favor.`;
+    }
+    if (locale === 'tok') {
+      return `tawa pona nasa a! sina pana e ijo tawa wawa suli kepeken ${playedMove.san}.`;
+    }
+    return `Блестящая жертва! Ходом ${playedMove.san} ты создаёшь сокрушительную тактику и перехватываешь партию.`;
+  }
+
   if (playedMove.san.includes('#')) {
     if (locale === 'uk') return 'Вирішальний матовий удар — партію завершено.';
     if (locale === 'en') return 'Decisive checkmate strike — game over.';
@@ -475,6 +489,7 @@ export function explainReviewedMove(params: {
   } = params;
 
   if (
+    classification === 'brilliant' ||
     classification === 'great' ||
     classification === 'best' ||
     classification === 'excellent' ||

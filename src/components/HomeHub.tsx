@@ -49,6 +49,8 @@ interface HomeHubProps {
   onOpenBotArena: () => void;
   onOpenPuzzles: () => void;
   onOpenChessComImport: () => void;
+  onOpenSavedGame?: (record: SavedGameRecord) => void;
+  onDeleteSavedGame?: (id: string) => void;
   onOpenAnalysis: (
     moves?: MoveRecord[],
     orientation?: PlayerColor,
@@ -99,6 +101,8 @@ export function HomeHub({
   onOpenBotArena,
   onOpenPuzzles,
   onOpenChessComImport,
+  onOpenSavedGame,
+  onDeleteSavedGame,
   onOpenAnalysis,
   onOpenTheme,
 }: HomeHubProps) {
@@ -384,11 +388,13 @@ export function HomeHub({
             className="btn btn-secondary btn-full"
             onClick={() =>
               latestSavedGame
-                ? onOpenAnalysis(
-                    latestSavedGame.moves,
-                    latestSavedGame.playerColor,
-                    latestSavedGame.initialFen
-                  )
+                ? onOpenSavedGame
+                  ? onOpenSavedGame(latestSavedGame)
+                  : onOpenAnalysis(
+                      latestSavedGame.moves,
+                      latestSavedGame.playerColor,
+                      latestSavedGame.initialFen
+                    )
                 : onOpenAnalysis()
             }
           >
@@ -484,31 +490,50 @@ export function HomeHub({
             <p className="archive-empty">{t('home.archiveEmpty')}</p>
           ) : (
             <div className="saved-games-list">
-              {savedGames.slice(0, 6).map((item) => (
+              {savedGames.slice(0, 8).map((item) => (
                 <div key={item.id} className="saved-game-row">
                   <div className="saved-game-info">
                     <span className="saved-game-opp">
+                      {item.mode === 'chesscom' && (
+                        <span className="saved-game-badge">Chess.com</span>
+                      )}
                       {item.opponentName}
                       {item.opponentElo ? ` (${item.opponentElo})` : ''}
                     </span>
                     <span className="saved-game-sub">
                       {item.result} · {Math.ceil(item.moves.length / 2)}{' '}
                       {t('common.movesUnit')}
+                      {item.openingName ? ` · ${item.openingName}` : ''}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-xs"
-                    onClick={() =>
-                      onOpenAnalysis(
-                        item.moves,
-                        item.playerColor,
-                        item.initialFen
-                      )
-                    }
-                  >
-                    {t('home.reviewBtn')}
-                  </button>
+                  <div className="saved-game-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-xs"
+                      onClick={() =>
+                        onOpenSavedGame
+                          ? onOpenSavedGame(item)
+                          : onOpenAnalysis(
+                              item.moves,
+                              item.playerColor,
+                              item.initialFen
+                            )
+                      }
+                    >
+                      {t('home.reviewBtn')}
+                    </button>
+                    {onDeleteSavedGame && (
+                      <button
+                        type="button"
+                        className="btn btn-icon saved-game-delete-btn"
+                        aria-label={t('home.deleteGame')}
+                        title={t('home.deleteGame')}
+                        onClick={() => onDeleteSavedGame(item.id)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

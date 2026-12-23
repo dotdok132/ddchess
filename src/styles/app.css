@@ -4131,3 +4131,358 @@ dialog::backdrop {
   font-weight: 600;
   color: var(--text-secondary);
 }
+
+
+/* Chess.com Profile, Filters & Recent Chips */
+.chesscom-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chesscom-recent-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.chesscom-recent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chesscom-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-app);
+  overflow: hidden;
+}
+
+.chesscom-recent-name {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 6px 3px 9px;
+}
+
+.chesscom-recent-name:hover,
+.chesscom-recent-name.is-active {
+  color: var(--accent);
+}
+
+.chesscom-recent-remove {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 3px 7px 3px 2px;
+}
+
+.chesscom-recent-remove:hover {
+  color: #fca5a5;
+}
+
+.chesscom-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+
+.chesscom-avatar,
+.chesscom-avatar-fallback {
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 8px;
+  flex: none;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+}
+
+.chesscom-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface-elevated);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.chesscom-profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.chesscom-profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chesscom-title-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #b91c1c;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.chesscom-profile-name {
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.chesscom-profile-realname {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.chesscom-ratings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chesscom-rating-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+}
+
+.chesscom-rating-chip strong {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.chesscom-controls-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.chesscom-search-input {
+  min-block-size: 32px;
+  font-size: 0.8rem;
+}
+
+.chesscom-sub-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.chesscom-opening-tag {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chesscom-cap-pill {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(27, 173, 166, 0.35);
+  background: rgba(27, 173, 166, 0.12);
+  color: #5eead4;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.chesscom-load-more-btn {
+  margin-block-start: 2px;
+}
+
+/* Enhanced Game Review & Interactive Eval Graph */
+.review-opening-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  font-size: 0.74rem;
+}
+
+.review-opening-text {
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-source-link {
+  flex: none;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.review-source-link:hover {
+  text-decoration: underline;
+}
+
+.review-depth-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+
+.review-depth-pill {
+  border: none;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 6px;
+}
+
+.review-depth-pill.is-selected {
+  background: var(--bg-surface-elevated);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.review-est-elo {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.eval-graph-wrap {
+  position: relative;
+}
+
+.eval-graph-svg {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.eval-graph-svg.is-scrubbing {
+  cursor: grabbing;
+}
+
+.eval-graph-tooltip {
+  position: absolute;
+  inset-block-start: -24px;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: rgba(20, 18, 16, 0.94);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.verdict-practice-btn {
+  margin-block-start: 6px;
+  align-self: flex-start;
+}
+
+.review-key-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.review-key-next-btn {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+button.review-count-row {
+  inline-size: 100%;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-align: inherit;
+  padding-inline: 4px;
+}
+
+button.review-count-row.is-clickable {
+  cursor: pointer;
+}
+
+button.review-count-row.is-clickable:hover,
+button.review-count-row.is-clickable:focus-visible {
+  background: var(--bg-app);
+}
+
+/* Saved Games Archive Badges & Delete */
+.saved-game-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-end: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(127, 166, 80, 0.45);
+  background: rgba(127, 166, 80, 0.14);
+  color: #a9d176;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.saved-game-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.saved-game-delete-btn {
+  inline-size: 26px;
+  block-size: 26px;
+  min-inline-size: 26px;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.saved-game-delete-btn:hover {
+  color: #fca5a5;
+}

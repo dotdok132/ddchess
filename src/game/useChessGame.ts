@@ -30,6 +30,7 @@ import {
 } from './chessHelpers';
 import {
   clearActiveGameSnapshot,
+  deleteSavedGameRecord,
   loadActiveGameSnapshot,
   loadSavedGames,
   saveActiveGameSnapshot,
@@ -1117,6 +1118,14 @@ export function useChessGame(options?: UseChessGameOptions) {
     setViewIndex(moves.length);
   }, [moves.length]);
 
+  const saveExternalGameRecord = useCallback((record: SavedGameRecord) => {
+    setSavedGames(saveGameRecord(record));
+  }, []);
+
+  const deleteSavedGame = useCallback((id: string) => {
+    setSavedGames(deleteSavedGameRecord(id));
+  }, []);
+
   const startLanGame = useCallback(
     (params: {
       playerColor: PlayerColor;
@@ -1366,6 +1375,8 @@ export function useChessGame(options?: UseChessGameOptions) {
     stepForward,
     goToStart,
     goToEnd,
+    saveExternalGameRecord,
+    deleteSavedGame,
     startLanGame,
     applyRemoteMove,
     applyRemoteOutcome,

@@ -5,6 +5,7 @@ import type { Locale } from '../i18n/types';
 import { explainReviewedMove, pvToSanLine } from './coachExplainer';
 
 export type MoveClassification =
+  | 'brilliant'
   | 'great'
   | 'best'
   | 'excellent'
@@ -23,6 +24,7 @@ export const CLASSIFICATION_META: Record<
   MoveClassification,
   ClassificationMeta
 > = {
+  brilliant: { symbol: '!!', label: 'Блестящий', color: '#1bada6' },
   great: { symbol: '!', label: 'Отличный', color: '#5b9bd5' },
   best: { symbol: '★', label: 'Лучший', color: '#7fa650' },
   excellent: { symbol: '✓', label: 'Сильный', color: '#8db860' },
@@ -45,6 +47,7 @@ export interface ReviewedMove {
   from: Square;
   to: Square;
   color: PlayerColor;
+  fenBefore: string;
   evalBefore: EvalScore;
   evalAfter: EvalScore;
   winBefore: number;
@@ -61,6 +64,7 @@ export interface ReviewedMove {
 
 export interface SideReviewSummary {
   accuracy: number;
+  estimatedElo: number;
   counts: Record<MoveClassification, number>;
 }
 
@@ -95,18 +99,133 @@ export function computeMoveAccuracy(winLoss: number): number {
   return Math.max(0, Math.min(100, raw));
 }
 
+const SACRIFICE_PIECE_VALUE: Record<string, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 100,
+};
+
+export function isMaterialSacrifice(
+  fenBefore: string,
+  fenAfter: string,
+  playedMove: MoveRecord
+): boolean {
+  if (playedMove.promotion || playedMove.piece === 'k') {
+    return false;
+  }
+
+  try {
+    const before = new Chess(fenBefore);
+    const after = new Chess(fenAfter);
+    const moverColor = playedMove.color;
+    const oppMovesAfter = after.moves({ verbose: true });
+    if (oppMovesAfter.length === 0) return false;
+
+    const capturedVal = playedMove.captured
+      ? SACRIFICE_PIECE_VALUE[playedMove.captured] ?? 0
+      : 0;
+    const movedVal = SACRIFICE_PIECE_VALUE[playedMove.piece] ?? 0;
+
+    // (a) Moved a minor/major piece en prise to a lesser piece or without taking equal material
+    if (playedMove.piece !== 'p') {
+      const capturesOfMoved = oppMovesAfter.filter(
+        (m) => Boolean(m.captured) && m.to === playedMove.to
+      );
+      if (capturesOfMoved.length > 0) {
+        const minAttackerVal = Math.min(
+          ...capturesOfMoved.map((m) => SACRIFICE_PIECE_VALUE[m.piece] ?? 100)
+        );
+        if (movedVal > capturedVal || minAttackerVal < movedVal) {
+          return true;
+        }
+      }
+    }
+
+    // (b) Left another minor/major piece hanging that was NOT capturable before
+    const beforeTurn = before.turn();
+    if (beforeTurn !== moverColor) return false;
+    const otherCapturesAfter = oppMovesAfter.filter(
+      (m) =>
+        Boolean(m.captured) &&
+        m.to !== playedMove.to &&
+        (SACRIFICE_PIECE_VALUE[m.captured!] ?? 0) >= 3
+    );
+    if (otherCapturesAfter.length === 0) return false;
+
+    // Check which squares of mover's color were already attacked by opponent before
+    const oppColor: PlayerColor = moverColor === 'w' ? 'b' : 'w';
+    for (const cap of otherCapturesAfter) {
+      const pieceOnSquare = before.get(cap.to);
+      if (!pieceOnSquare || pieceOnSquare.color !== moverColor) continue;
+      const capVal = SACRIFICE_PIECE_VALUE[cap.captured!] ?? 0;
+      if (capVal <= capturedVal) continue;
+      if (!before.isAttacked(cap.to, oppColor)) {
+        return true;
+      }
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function estimatePerformanceElo(
+  accuracy: number,
+  counts: Record<MoveClassification, number>,
+  totalMoves: number
+): number {
+  const clampedAcc = Math.max(0, Math.min(100, accuracy));
+  // Smooth calibrated curve: 50% -> ~800, 70% -> ~1300, 85% -> ~1850, 95% -> ~2400
+  let raw = 450 + Math.pow(clampedAcc / 100, 2.2) * 2250;
+
+  if (totalMoves > 0) {
+    const blunderPenalty = Math.min(350, counts.blunder * 75);
+    const mistakePenalty = Math.min(180, counts.mistake * 25);
+    raw -= blunderPenalty + mistakePenalty;
+
+    if (totalMoves < 8) {
+      const weight = totalMoves / 8;
+      raw = raw * weight + 1200 * (1 - weight);
+    }
+  }
+
+  const rounded = Math.round(raw / 50) * 50;
+  return Math.max(400, Math.min(2800, rounded));
+}
+
 export function classifyMove(params: {
   winLoss: number;
   winBeforeMover: number;
+  winAfterMover?: number;
   playedUci: string;
   bestMoveUci: string | null;
   isCaptureOrCheck: boolean;
+  isSacrifice?: boolean;
 }): MoveClassification {
-  const { winLoss, winBeforeMover, playedUci, bestMoveUci, isCaptureOrCheck } =
-    params;
+  const {
+    winLoss,
+    winBeforeMover,
+    winAfterMover,
+    playedUci,
+    bestMoveUci,
+    isCaptureOrCheck,
+    isSacrifice = false,
+  } = params;
 
   const matchesBest = bestMoveUci !== null && playedUci === bestMoveUci;
   if (matchesBest || winLoss <= 0.5) {
+    if (
+      isSacrifice &&
+      winBeforeMover >= 30 &&
+      winBeforeMover <= 88 &&
+      (winAfterMover ?? winBeforeMover) >= 55
+    ) {
+      return 'brilliant';
+    }
     if (
       matchesBest &&
       winBeforeMover >= 35 &&
@@ -141,6 +260,7 @@ export function uciToSan(fen: string, uci: string | null): string | null {
 
 function emptyCounts(): Record<MoveClassification, number> {
   return {
+    brilliant: 0,
     great: 0,
     best: 0,
     excellent: 0,
@@ -198,12 +318,18 @@ export function buildGameReviewReport(
       move.san.includes('+') ||
       move.san.includes('#');
 
+    const isSacrifice =
+      (before.bestMoveUci === move.uci || winLoss <= 0.5) &&
+      isMaterialSacrifice(fenBefore, move.fenAfter, move);
+
     const classification = classifyMove({
       winLoss,
       winBeforeMover,
+      winAfterMover: winAfterMover,
       playedUci: move.uci,
       bestMoveUci: before.bestMoveUci,
       isCaptureOrCheck,
+      isSacrifice,
     });
 
     const bestMoveSan =
@@ -212,6 +338,7 @@ export function buildGameReviewReport(
         : null;
 
     const isKeyMoment =
+      classification === 'brilliant' ||
       classification === 'inaccuracy' ||
       classification === 'mistake' ||
       classification === 'blunder';
@@ -238,6 +365,7 @@ export function buildGameReviewReport(
       from: move.from,
       to: move.to,
       color: move.color,
+      fenBefore,
       evalBefore: before.score,
       evalAfter: after.score,
       winBefore: winBeforeMover,
@@ -274,15 +402,28 @@ export function buildGameReviewReport(
       ? 100
       : Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
 
+  const whiteAccuracy = avg(whiteAccs);
+  const blackAccuracy = avg(blackAccs);
+
   return {
     moves: reviewedMoves,
     evalPoints,
     white: {
-      accuracy: avg(whiteAccs),
+      accuracy: whiteAccuracy,
+      estimatedElo: estimatePerformanceElo(
+        whiteAccuracy,
+        whiteCounts,
+        whiteAccs.length
+      ),
       counts: whiteCounts,
     },
     black: {
-      accuracy: avg(blackAccs),
+      accuracy: blackAccuracy,
+      estimatedElo: estimatePerformanceElo(
+        blackAccuracy,
+        blackCounts,
+        blackAccs.length
+      ),
       counts: blackCounts,
     },
   };

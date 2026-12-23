@@ -8,12 +8,18 @@ export interface SavedGameRecord {
   opponentName: string;
   opponentElo: number | null;
   playerColor: PlayerColor;
-  mode: 'bot' | 'bot-vs-bot' | 'local-2p' | 'lan';
+  mode: 'bot' | 'bot-vs-bot' | 'local-2p' | 'lan' | 'chesscom';
   result: '1-0' | '0-1' | '1/2-1/2';
   statusLabel: string;
   initialFen?: string;
   finalFen: string;
   moves: MoveRecord[];
+  whiteName?: string;
+  whiteElo?: number;
+  blackName?: string;
+  blackElo?: number;
+  openingName?: string;
+  sourceUrl?: string;
 }
 
 export interface ActiveGameSnapshot {
@@ -55,6 +61,18 @@ export function saveGameRecord(record: SavedGameRecord): SavedGameRecord[] {
   const existing = loadSavedGames().filter((g) => g.id !== record.id);
   const next = [record, ...existing].slice(0, MAX_SAVED_GAMES);
 
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return next;
+}
+
+export function deleteSavedGameRecord(id: string): SavedGameRecord[] {
+  const next = loadSavedGames().filter((g) => g.id !== id);
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));

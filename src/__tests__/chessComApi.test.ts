@@ -2,9 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ChessComFetchError,
   classifyChessComResult,
+  classifyTermination,
+  countPgnFullMoves,
   extractOpeningFromEcoUrl,
   fetchChessComArchives,
+  fetchChessComPlayerProfile,
   fetchRecentChessComGames,
+  findChessComGameById,
   formatChessComTimeControl,
   normalizeChessComGames,
   parseArchiveUrl,
@@ -222,8 +226,100 @@ describe('chessComApi', () => {
       });
 
       expect(result.archives.map((a) => a.label)).toEqual(['2026-12', '2026-11']);
+      expect(result.loadedArchivesCount).toBe(2);
       expect(result.games.map((g) => g.id)).toEqual(['202', '101']);
       expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('counts PGN moves, classifies termination, and extracts accuracies', () => {
+      expect(countPgnFullMoves(SAMPLE_CHESSCOM_PGN)).toBe(3);
+      expect(classifyTermination('win', 'checkmated')).toBe('checkmate');
+      expect(classifyTermination('timeout', 'win')).toBe('timeout');
+      expect(classifyTermination('agreed', 'agreed')).toBe('draw');
+      expect(classifyTermination('win', 'abandoned')).toBe('abandoned');
+
+      const [game] = normalizeChessComGames(
+        [makeRawGame({ accuracies: { white: 92.34, black: 74.88 } })],
+        'hikaru'
+      );
+      expect(game.movesCount).toBe(3);
+      expect(game.termination).toBe('resigned');
+      expect(game.chessComAccuracy).toEqual({ white: 92.3, black: 74.9 });
+    });
+
+    it('fetches merged player profile and stats and falls back to null on failure', async () => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/player/hikaru/stats')) {
+          return mockJsonResponse({
+            chess_blitz: { last: { rating: 3402 } },
+            chess_bullet: { last: { rating: 3412 } },
+            chess_rapid: { last: { rating: 2838 } },
+          });
+        }
+        return mockJsonResponse({
+          username: 'hikaru',
+          name: 'Hikaru Nakamura',
+          title: 'GM',
+          avatar: 'https://images.chesscomfiles.com/avatar.png',
+        });
+      });
+
+      const profile = await fetchChessComPlayerProfile('hikaru', {
+        fetchImpl: fetchMock as typeof fetch,
+      });
+      expect(profile).toEqual({
+        username: 'hikaru',
+        name: 'Hikaru Nakamura',
+        title: 'GM',
+        avatar: 'https://images.chesscomfiles.com/avatar.png',
+        ratings: { bullet: 3412, blitz: 3402, rapid: 2838 },
+      });
+
+      const failed = await fetchChessComPlayerProfile('nobody', {
+        fetchImpl: vi.fn(async () => mockJsonResponse({}, 404)) as typeof fetch,
+      });
+      expect(failed).toBeNull();
+    });
+
+    it('finds a specific game across recent archives by numeric ID', async () => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/archives')) {
+          return mockJsonResponse({
+            archives: [
+              'https://api.chess.com/pub/player/hikaru/games/2026/11',
+              'https://api.chess.com/pub/player/hikaru/games/2026/12',
+            ],
+          });
+        }
+        if (url.endsWith('/2026/12')) {
+          return mockJsonResponse({
+            games: [
+              makeRawGame({
+                url: 'https://www.chess.com/game/live/999',
+              }),
+            ],
+          });
+        }
+        return mockJsonResponse({
+          games: [
+            makeRawGame({
+              url: 'https://www.chess.com/game/live/123456',
+            }),
+          ],
+        });
+      });
+
+      const found = await findChessComGameById('hikaru', '123456', {
+        fetchImpl: fetchMock as typeof fetch,
+      });
+      expect(found?.id).toBe('123456');
+
+      const missing = await findChessComGameById('hikaru', '777777', {
+        fetchImpl: fetchMock as typeof fetch,
+      });
+      expect(missing).toBeNull();
     });
 
     it('maps 404, 429, empty archives, and network failures to typed error codes', async () => {
