@@ -140,6 +140,7 @@ button:disabled {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.move-ticker-shell,
 .move-ticker {
   display: none;
 }
@@ -2974,12 +2975,24 @@ dialog::backdrop {
 }
 
 @media (max-width: 920px) {
+  :root {
+    --mobile-nav-h: calc(56px + max(0px, (var(--ui-scale, 1) - 1) * 32px));
+  }
+
+  html,
+  body,
+  #root {
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
   .app-frame {
     grid-template-columns: minmax(0, 1fr);
     inline-size: 100%;
     max-inline-size: 100%;
+    overflow-x: hidden;
     overflow-x: clip;
-    padding-block-end: calc(56px + env(safe-area-inset-bottom));
+    padding-block-end: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom));
   }
 
   .nav-sidebar {
@@ -2987,13 +3000,16 @@ dialog::backdrop {
     inset-block-start: auto;
     inset-block-end: 0;
     inset-inline: 0;
-    block-size: auto;
+    block-size: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom));
+    min-block-size: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom));
     z-index: 40;
     flex-direction: row;
+    align-items: stretch;
     padding-block: 2px max(6px, env(safe-area-inset-bottom));
     padding-inline: 4px;
     border-inline-end: none;
     border-block-start: 1px solid var(--border-strong);
+    overflow: hidden;
   }
 
   .nav-brand-block,
@@ -3044,7 +3060,7 @@ dialog::backdrop {
   .app-main.is-board-view {
     display: flex;
     flex-direction: column;
-    block-size: calc(100dvh - 56px - env(safe-area-inset-bottom));
+    block-size: calc(100dvh - var(--mobile-nav-h) - env(safe-area-inset-bottom));
     padding-block: max(4px, env(safe-area-inset-top)) 0;
     padding-inline: 0;
     overflow: hidden;
@@ -3100,6 +3116,7 @@ dialog::backdrop {
   }
 
   .board-column {
+    --board-v-reserve: 225px;
     flex: 1;
     min-inline-size: 0;
     min-block-size: 0;
@@ -3110,25 +3127,49 @@ dialog::backdrop {
     overflow: hidden;
   }
 
+  .board-column:has(.bot-chatter-strip) {
+    --board-v-reserve: 262px;
+  }
+
+  .board-column:has(.game-status-banner) {
+    --board-v-reserve: 286px;
+  }
+
+  .board-column:has(.bot-chatter-strip):has(.game-status-banner) {
+    --board-v-reserve: 320px;
+  }
+
+  .board-column.has-coach-strip {
+    --board-v-reserve: 294px;
+  }
+
+  .move-ticker-shell {
+    display: block;
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    block-size: 32px;
+    flex: 0 0 32px;
+    overflow: hidden;
+    contain: strict;
+    background: var(--bg-surface);
+    border-block: 1px solid var(--border-subtle);
+    border-inline: none;
+    border-radius: 0;
+  }
+
   .move-ticker {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     gap: 4px;
-    block-size: 32px;
-    inline-size: 100%;
-    max-inline-size: 100%;
-    min-inline-size: 0;
     padding-inline: 10px;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
-    background: var(--bg-surface);
-    border-block: 1px solid var(--border-subtle);
-    border-inline: none;
-    border-radius: 0;
     white-space: nowrap;
-    flex-shrink: 0;
   }
 
   .move-ticker::-webkit-scrollbar {
@@ -3224,8 +3265,8 @@ dialog::backdrop {
     grid-template-columns: 16px minmax(0, 1fr);
     gap: 2px;
     max-inline-size: min(
-      calc(100% * var(--board-scale, 1)),
-      calc((100dvh - 230px) * var(--board-scale, 1)),
+      calc(min(100%, 100dvh - var(--board-v-reserve, 225px)) * var(--board-scale, 1)),
+      calc(100dvh - var(--board-v-reserve, 225px)),
       100%
     );
     margin-block: auto;
@@ -3237,8 +3278,8 @@ dialog::backdrop {
 
   .board-column.has-coach-strip .board-stage {
     max-inline-size: min(
-      calc(100% * var(--board-scale, 1)),
-      calc((100dvh - 290px) * var(--board-scale, 1)),
+      calc(min(100%, 100dvh - var(--board-v-reserve, 294px)) * var(--board-scale, 1)),
+      calc(100dvh - var(--board-v-reserve, 294px)),
       100%
     );
   }
@@ -3368,16 +3409,96 @@ dialog::backdrop {
   }
 }
 
-@media (max-width: 920px) and (max-height: 580px) {
-  .app-main.is-board-view {
-    block-size: auto;
-    min-block-size: calc(100dvh - 56px - env(safe-area-inset-bottom));
-    overflow: visible;
+@media (max-width: 920px) and (max-height: 580px) and (orientation: portrait) {
+  .board-column {
+    --board-v-reserve: 215px;
+    gap: 2px;
+  }
+
+  .board-column:has(.bot-chatter-strip) {
+    --board-v-reserve: 248px;
+  }
+
+  .move-ticker-shell {
+    block-size: 28px;
+    flex: 0 0 28px;
+  }
+
+  .player-banner {
+    padding: 3px 8px;
+    min-block-size: 32px;
+    max-block-size: 34px;
+  }
+
+  .board-bar-btn {
+    min-block-size: 40px;
+  }
+
+  .eval-bar {
+    padding-block: 35px;
+  }
+}
+
+@media (max-width: 920px) and (max-height: 520px) and (orientation: landscape) {
+  :root {
+    --mobile-nav-h: 44px;
+  }
+
+  .nav-item {
+    flex-direction: row;
+    gap: 5px;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+  }
+
+  .board-column {
+    --board-v-reserve: 185px;
+    gap: 2px;
+  }
+
+  .board-column:has(.bot-chatter-strip) {
+    --board-v-reserve: 214px;
+  }
+
+  .move-ticker-shell {
+    block-size: 26px;
+    flex: 0 0 26px;
+  }
+
+  .bot-chatter-strip {
+    padding: 2px 8px;
+    min-block-size: 24px;
+    max-block-size: 26px;
+  }
+
+  .player-banner {
+    padding: 2px 8px;
+    min-block-size: 28px;
+    max-block-size: 30px;
+  }
+
+  .unified-board-bar {
+    padding: 2px;
+  }
+
+  .board-bar-btn {
+    flex-direction: row;
+    gap: 5px;
+    min-block-size: 34px;
+    padding: 2px 6px;
+  }
+
+  .eval-bar {
+    padding-block: 30px;
   }
 
   .board-stage,
   .board-column.has-coach-strip .board-stage {
-    max-inline-size: min(100%, 420px);
+    max-inline-size: min(
+      calc((100dvh - var(--board-v-reserve, 185px)) * var(--board-scale, 1)),
+      calc(100dvh - var(--board-v-reserve, 185px)),
+      100%
+    );
   }
 }
 
@@ -4869,4 +4990,203 @@ button.review-count-row.is-clickable:focus-visible {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--bg-surface-elevated);
+}
+
+
+/* Upgraded Endless Puzzle Trainer */
+.puzzle-board-wrap {
+  max-inline-size: min(
+    calc(76dvh * var(--board-scale, 1)),
+    calc(640px * var(--board-scale, 1)),
+    100%
+  );
+}
+
+.puzzle-turn-text {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.puzzle-rating-delta {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.puzzle-rating-delta.is-pos {
+  color: #86efac;
+  background: rgba(74, 222, 128, 0.14);
+}
+
+.puzzle-rating-delta.is-neg {
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.14);
+}
+
+.puzzle-rush-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.puzzle-rush-score {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.puzzle-timer {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--accent);
+}
+
+.puzzle-timer.is-low {
+  border-color: #dc2626;
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.18);
+}
+
+.puzzle-lives {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 1rem;
+}
+
+.puzzle-heart.is-alive {
+  color: #ef4444;
+}
+
+.puzzle-heart.is-lost {
+  color: var(--border-strong);
+}
+
+.puzzle-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-app);
+}
+
+.puzzle-mode-tab {
+  border: none;
+  border-inline-end: 1px solid var(--border-subtle);
+  background: transparent;
+  padding: 8px 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.puzzle-mode-tab:last-child {
+  border-inline-end: none;
+}
+
+.puzzle-mode-tab.is-active {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.puzzle-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.puzzle-stat-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.puzzle-stat-label {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.puzzle-stat-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.puzzle-title-block {
+  min-inline-size: 0;
+}
+
+.puzzle-theme-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.puzzle-theme-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 141, 61, 0.4);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.puzzle-source-link {
+  align-self: flex-start;
+  font-size: 0.74rem;
+}
+
+.puzzle-online-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.puzzle-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.puzzle-themes-scroll {
+  max-block-size: 112px;
+  overflow-y: auto;
+}
+
+.puzzle-rush-over-card {
+  text-align: center;
+  align-items: center;
+}
+
+.puzzle-rush-final {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent);
 }

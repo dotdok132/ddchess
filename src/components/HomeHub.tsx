@@ -83,7 +83,7 @@ export function HomeHub({
   activeStatus,
   dailyPuzzle,
   puzzleProgress,
-  totalPuzzles,
+  totalPuzzles: _totalPuzzles,
   savedGames = [],
   timeControlId,
   soundEnabled,
@@ -161,7 +161,12 @@ export function HomeHub({
           <div className="hub-stats-row">
             <span className="hub-stat-item">
               {t('home.puzzlesLabel')}:{' '}
-              <strong>{puzzleProgress.solvedIds.length}</strong> / {totalPuzzles}
+              <strong>
+                {puzzleProgress.totalSolved > 0
+                  ? puzzleProgress.totalSolved
+                  : puzzleProgress.solvedIds.length}
+              </strong>{' '}
+              · {puzzleProgress.rating}
             </span>
             <span className="hub-stat-sep">·</span>
             <span className="hub-stat-item">

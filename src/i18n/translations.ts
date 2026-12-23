@@ -4,7 +4,7 @@ import {
   type BotReactionEvent,
 } from '../engine/botPersonality';
 import { clampElo } from '../engine/eloConfig';
-import type { ChessPuzzle } from '../game/puzzles';
+import type { ChessPuzzle, PuzzleThemeId } from '../game/puzzles';
 import type { GameStatusInfo } from '../game/types';
 import type { MoveClassification } from '../review/reviewClassifier';
 import type { Locale } from './types';
@@ -162,6 +162,38 @@ export const UI_STRINGS = {
     'puzzles.reset': 'Сбросить',
     'puzzles.next': 'Следующая задача →',
     'puzzles.catalog': 'Каталог ({solved}/{total})',
+    'puzzles.modeRated': 'Рейтинг',
+    'puzzles.modeRush': 'Штурм 3м',
+    'puzzles.modeSurvival': 'Выживание',
+    'puzzles.modeThemes': 'Темы',
+    'puzzles.statRating': 'Рейтинг',
+    'puzzles.statSolved': 'Решено',
+    'puzzles.statStreak': 'Серия',
+    'puzzles.statRushBest': 'Рекорд 3м',
+    'puzzles.statSurvivalBest': 'Выживание',
+    'puzzles.hintArrow': 'Стрелка',
+    'puzzles.showSolution': 'Ответ',
+    'puzzles.solutionShown': 'Показано решение',
+    'puzzles.analyzeBtn': 'В анализ',
+    'puzzles.packLoading': 'Загрузка базы…',
+    'puzzles.poolCount': 'База: {count}',
+    'puzzles.puzzleNum': 'Задача #{n}',
+    'puzzles.runScore': 'Счёт: {score}',
+    'puzzles.livesLeft': 'Жизней осталось: {count}',
+    'puzzles.rushOverTitle': 'Штурм завершён',
+    'puzzles.survivalOverTitle': 'Выживание окончено',
+    'puzzles.runFinalScore': 'Решено за попытку: {score}',
+    'puzzles.runBestScore': 'Лучший результат: {best}',
+    'puzzles.playAgain': 'Сыграть снова',
+    'puzzles.onlineTitle': 'Онлайн-задачи (бесконечно)',
+    'puzzles.fetchLichessMix': 'Lichess ×10',
+    'puzzles.fetchChessComRandom': 'Chess.com случ.',
+    'puzzles.fetchLichessDaily': 'Lichess дня',
+    'puzzles.fetchChessComDaily': 'Chess.com дня',
+    'puzzles.onlineError': 'Не удалось загрузить онлайн-задачу. Проверьте сеть.',
+    'puzzles.filtersTitle': 'Фильтры и каталог',
+    'puzzles.openChessCom': 'Chess.com ↗',
+    'puzzles.openLichess': 'Lichess ↗',
 
     'review.title': 'Гейм Ревью',
     'review.progressAria': 'Прогресс анализа',
@@ -498,6 +530,38 @@ export const UI_STRINGS = {
     'puzzles.reset': 'Скинути',
     'puzzles.next': 'Наступна задача →',
     'puzzles.catalog': 'Каталог ({solved}/{total})',
+    'puzzles.modeRated': 'Рейтинг',
+    'puzzles.modeRush': 'Штурм 3хв',
+    'puzzles.modeSurvival': 'Виживання',
+    'puzzles.modeThemes': 'Теми',
+    'puzzles.statRating': 'Рейтинг',
+    'puzzles.statSolved': 'Розв’яз.',
+    'puzzles.statStreak': 'Серія',
+    'puzzles.statRushBest': 'Рекорд 3хв',
+    'puzzles.statSurvivalBest': 'Виживання',
+    'puzzles.hintArrow': 'Стрілка',
+    'puzzles.showSolution': 'Відповідь',
+    'puzzles.solutionShown': 'Показано розв’язок',
+    'puzzles.analyzeBtn': 'В аналіз',
+    'puzzles.packLoading': 'Завантаження бази…',
+    'puzzles.poolCount': 'База: {count}',
+    'puzzles.puzzleNum': 'Задача #{n}',
+    'puzzles.runScore': 'Рахунок: {score}',
+    'puzzles.livesLeft': 'Залишилось життів: {count}',
+    'puzzles.rushOverTitle': 'Штурм завершено',
+    'puzzles.survivalOverTitle': 'Виживання завершено',
+    'puzzles.runFinalScore': 'Розв’язано за спробу: {score}',
+    'puzzles.runBestScore': 'Найкращий результат: {best}',
+    'puzzles.playAgain': 'Зіграти знову',
+    'puzzles.onlineTitle': 'Онлайн-задачі (нескінченно)',
+    'puzzles.fetchLichessMix': 'Lichess ×10',
+    'puzzles.fetchChessComRandom': 'Chess.com вип.',
+    'puzzles.fetchLichessDaily': 'Lichess дня',
+    'puzzles.fetchChessComDaily': 'Chess.com дня',
+    'puzzles.onlineError': 'Не вдалося завантажити онлайн-задачу. Перевірте інтернет.',
+    'puzzles.filtersTitle': 'Фільтри та каталог',
+    'puzzles.openChessCom': 'Chess.com ↗',
+    'puzzles.openLichess': 'Lichess ↗',
 
     'review.title': 'Гейм Рев’ю',
     'review.progressAria': 'Прогрес аналізу',
@@ -834,6 +898,38 @@ export const UI_STRINGS = {
     'puzzles.reset': 'Reset',
     'puzzles.next': 'Next Puzzle →',
     'puzzles.catalog': 'Catalog ({solved}/{total})',
+    'puzzles.modeRated': 'Rated',
+    'puzzles.modeRush': 'Rush 3m',
+    'puzzles.modeSurvival': 'Survival',
+    'puzzles.modeThemes': 'Themes',
+    'puzzles.statRating': 'Rating',
+    'puzzles.statSolved': 'Solved',
+    'puzzles.statStreak': 'Streak',
+    'puzzles.statRushBest': 'Rush Best',
+    'puzzles.statSurvivalBest': 'Survival',
+    'puzzles.hintArrow': 'Arrow',
+    'puzzles.showSolution': 'Solution',
+    'puzzles.solutionShown': 'Solution shown',
+    'puzzles.analyzeBtn': 'Analyze',
+    'puzzles.packLoading': 'Loading pack…',
+    'puzzles.poolCount': 'Pool: {count}',
+    'puzzles.puzzleNum': 'Puzzle #{n}',
+    'puzzles.runScore': 'Score: {score}',
+    'puzzles.livesLeft': 'Lives left: {count}',
+    'puzzles.rushOverTitle': 'Rush Complete',
+    'puzzles.survivalOverTitle': 'Survival Over',
+    'puzzles.runFinalScore': 'Solved this run: {score}',
+    'puzzles.runBestScore': 'Best score: {best}',
+    'puzzles.playAgain': 'Play Again',
+    'puzzles.onlineTitle': 'Online Puzzles (Endless)',
+    'puzzles.fetchLichessMix': 'Lichess ×10',
+    'puzzles.fetchChessComRandom': 'Chess.com Rand',
+    'puzzles.fetchLichessDaily': 'Lichess Daily',
+    'puzzles.fetchChessComDaily': 'Chess.com Daily',
+    'puzzles.onlineError': 'Could not fetch online puzzle. Check your connection.',
+    'puzzles.filtersTitle': 'Filters & Catalog',
+    'puzzles.openChessCom': 'Chess.com ↗',
+    'puzzles.openLichess': 'Lichess ↗',
 
     'review.title': 'Game Review',
     'review.progressAria': 'Analysis progress',
@@ -1169,6 +1265,38 @@ export const UI_STRINGS = {
     'puzzles.reset': 'open sin',
     'puzzles.next': 'sona lili sin →',
     'puzzles.catalog': 'lipu ale ({solved}/{total})',
+    'puzzles.modeRated': 'wawa',
+    'puzzles.modeRush': 'tenpo 3',
+    'puzzles.modeSurvival': 'awen',
+    'puzzles.modeThemes': 'nasin',
+    'puzzles.statRating': 'wawa',
+    'puzzles.statSolved': 'pini',
+    'puzzles.statStreak': 'linja',
+    'puzzles.statRushBest': 'tenpo 3',
+    'puzzles.statSurvivalBest': 'awen',
+    'puzzles.hintArrow': 'linja',
+    'puzzles.showSolution': 'nasin',
+    'puzzles.solutionShown': 'nasin pona',
+    'puzzles.analyzeBtn': 'lukin',
+    'puzzles.packLoading': 'mi kama…',
+    'puzzles.poolCount': 'ale: {count}',
+    'puzzles.puzzleNum': 'sona #{n}',
+    'puzzles.runScore': 'nanpa: {score}',
+    'puzzles.livesLeft': 'awen: {count}',
+    'puzzles.rushOverTitle': 'tenpo li pini',
+    'puzzles.survivalOverTitle': 'awen li pini',
+    'puzzles.runFinalScore': 'pini lon ni: {score}',
+    'puzzles.runBestScore': 'suli nanpa wan: {best}',
+    'puzzles.playAgain': 'musi sin',
+    'puzzles.onlineTitle': 'sona linja',
+    'puzzles.fetchLichessMix': 'Lichess ×10',
+    'puzzles.fetchChessComRandom': 'Chess.com ante',
+    'puzzles.fetchLichessDaily': 'Lichess suno',
+    'puzzles.fetchChessComDaily': 'Chess.com suno',
+    'puzzles.onlineError': 'linja li pakala.',
+    'puzzles.filtersTitle': 'alasa',
+    'puzzles.openChessCom': 'Chess.com ↗',
+    'puzzles.openLichess': 'Lichess ↗',
 
     'review.title': 'lukin musi',
     'review.progressAria': 'pali lukin',
@@ -2512,17 +2640,140 @@ const PUZZLE_TRANSLATIONS: Record<
   },
 };
 
+const PUZZLE_THEME_LABELS: Record<Locale, Record<PuzzleThemeId, string>> = {
+  ru: {
+    mateIn1: 'Мат в 1',
+    mateIn2: 'Мат в 2',
+    mateIn3: 'Мат в 3',
+    fork: 'Вилка',
+    pin: 'Связка',
+    skewer: 'Сквозной удар',
+    sacrifice: 'Жертва',
+    discoveredAttack: 'Вскрытая атака',
+    backRankMate: 'Слабость 8-й',
+    smotheredMate: 'Спёртый мат',
+    deflection: 'Отвлечение',
+    attraction: 'Завлечение',
+    trappedPiece: 'Ловля фигуры',
+    hangingPiece: 'Висящая фигура',
+    endgame: 'Эндшпиль',
+    promotion: 'Превращение',
+  },
+  uk: {
+    mateIn1: 'Мат в 1',
+    mateIn2: 'Мат у 2',
+    mateIn3: 'Мат у 3',
+    fork: 'Виделка',
+    pin: 'Зв’язка',
+    skewer: 'Наскрізний удар',
+    sacrifice: 'Жертва',
+    discoveredAttack: 'Відкрита атака',
+    backRankMate: 'Остання лінія',
+    smotheredMate: 'Спертий мат',
+    deflection: 'Відволікання',
+    attraction: 'Заманювання',
+    trappedPiece: 'Ловля фігури',
+    hangingPiece: 'Фігура під боєм',
+    endgame: 'Ендшпіль',
+    promotion: 'Перетворення',
+  },
+  en: {
+    mateIn1: 'Mate in 1',
+    mateIn2: 'Mate in 2',
+    mateIn3: 'Mate in 3',
+    fork: 'Fork',
+    pin: 'Pin',
+    skewer: 'Skewer',
+    sacrifice: 'Sacrifice',
+    discoveredAttack: 'Discovered Attack',
+    backRankMate: 'Back Rank',
+    smotheredMate: 'Smothered Mate',
+    deflection: 'Deflection',
+    attraction: 'Attraction',
+    trappedPiece: 'Trapped Piece',
+    hangingPiece: 'Hanging Piece',
+    endgame: 'Endgame',
+    promotion: 'Promotion',
+  },
+  tok: {
+    mateIn1: 'pini anpa 1',
+    mateIn2: 'pini anpa 2',
+    mateIn3: 'pini anpa 3',
+    fork: 'utala tu',
+    pin: 'awen',
+    skewer: 'utala linja',
+    sacrifice: 'pana ijo',
+    discoveredAttack: 'utala open',
+    backRankMate: 'linja monsi',
+    smotheredMate: 'pini ko',
+    deflection: 'tawa ante',
+    attraction: 'kama ike',
+    trappedPiece: 'poki ijo',
+    hangingPiece: 'ijo weka',
+    endgame: 'pini musi',
+    promotion: 'kama suli',
+  },
+};
+
+export function localizePuzzleTheme(
+  theme: PuzzleThemeId,
+  locale: Locale
+): string {
+  return PUZZLE_THEME_LABELS[locale][theme];
+}
+
 export function localizePuzzle(
   puzzle: ChessPuzzle,
   locale: Locale
 ): { title: string; description: string } {
-  if (locale === 'ru') {
+  if (locale === 'ru' && puzzle.title && puzzle.description) {
     return { title: puzzle.title, description: puzzle.description };
   }
-  return (
-    PUZZLE_TRANSLATIONS[locale][puzzle.id] ?? {
-      title: puzzle.title,
-      description: puzzle.description,
-    }
-  );
+
+  if (locale !== 'ru' && PUZZLE_TRANSLATIONS[locale][puzzle.id]) {
+    return PUZZLE_TRANSLATIONS[locale][puzzle.id];
+  }
+
+  const themeLabels = (puzzle.themes ?? [])
+    .slice(0, 2)
+    .map((th) => localizePuzzleTheme(th, locale));
+
+  const title =
+    puzzle.title ||
+    (themeLabels.length > 0
+      ? themeLabels.join(' · ')
+      : locale === 'uk'
+        ? `Задача #${puzzle.id}`
+        : locale === 'en'
+          ? `Puzzle #${puzzle.id}`
+          : locale === 'tok'
+            ? `sona #${puzzle.id}`
+            : `Задача #${puzzle.id}`);
+
+  if (puzzle.description) {
+    return { title, description: puzzle.description };
+  }
+
+  const fullMoves = Math.ceil(puzzle.solution.length / 2);
+  const sideText = puzzle.fen.split(' ')[1] === 'b';
+  let description: string;
+  if (locale === 'uk') {
+    description = sideText
+      ? `Чорні знаходять найкращу серію (${fullMoves} хід.).`
+      : `Білі знаходять найкращу серію (${fullMoves} хід.).`;
+  } else if (locale === 'en') {
+    description = sideText
+      ? `Black to play and find the winning line (${fullMoves} ${fullMoves === 1 ? 'move' : 'moves'}).`
+      : `White to play and find the winning line (${fullMoves} ${fullMoves === 1 ? 'move' : 'moves'}).`;
+  } else if (locale === 'tok') {
+    description = sideText
+      ? `pimeja li tawa (${fullMoves}).`
+      : `walo li tawa (${fullMoves}).`;
+  } else {
+    description = sideText
+      ? `Чёрные находят сильнейшее продолжение (${fullMoves} ход.).`
+      : `Белые находят сильнейшее продолжение (${fullMoves} ход.).`;
+  }
+
+  return { title, description };
 }

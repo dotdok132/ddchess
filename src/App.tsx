@@ -1086,6 +1086,14 @@ export function App() {
             progress={puzzleProgress}
             soundEnabled={game.soundEnabled}
             onProgressChange={setPuzzleProgress}
+            onAnalyzePosition={(fen, orientation) => {
+              setAutoPlaying(false);
+              setAnalysisPlayers(null);
+              setAnalysisMeta(null);
+              game.openAnalysis([], orientation, fen);
+              setActiveTab('analysis');
+              setAnalysisSideTab('review');
+            }}
           />
         )}
 

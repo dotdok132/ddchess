@@ -19,7 +19,7 @@ export function HorizontalMoveTicker({
   const tickerRef = useRef<HTMLDivElement | null>(null);
   const activeChipRef = useRef<HTMLButtonElement | null>(null);
 
-  // Scroll ONLY horizontally inside the ticker container — never scroll the page
+  // Scroll ONLY horizontally inside the isolated ticker container — never scroll the page
   useEffect(() => {
     const container = tickerRef.current;
     const el = activeChipRef.current;
@@ -27,52 +27,51 @@ export function HorizontalMoveTicker({
 
     const targetLeft =
       el.offsetLeft - container.clientWidth / 2 + el.offsetWidth / 2;
-    container.scrollTo({
-      left: Math.max(0, targetLeft),
-      behavior: 'smooth',
-    });
+    container.scrollLeft = Math.max(0, targetLeft);
   }, [viewIndex]);
 
   return (
-    <div
-      ref={tickerRef}
-      className="move-ticker"
-      role="navigation"
-      aria-label={t('history.tickerAria')}
-    >
-      {moves.length === 0 ? (
-        <span className="move-ticker-empty">1. …</span>
-      ) : (
-        moves.map((move) => {
-          const isWhite = move.color === 'w';
-          const moveNumber = Math.ceil(move.ply / 2);
-          const isActive = viewIndex === move.ply;
-          const badge = moveBadges?.get(move.ply);
+    <div className="move-ticker-shell">
+      <div
+        ref={tickerRef}
+        className="move-ticker"
+        role="navigation"
+        aria-label={t('history.tickerAria')}
+      >
+        {moves.length === 0 ? (
+          <span className="move-ticker-empty">1. …</span>
+        ) : (
+          moves.map((move) => {
+            const isWhite = move.color === 'w';
+            const moveNumber = Math.ceil(move.ply / 2);
+            const isActive = viewIndex === move.ply;
+            const badge = moveBadges?.get(move.ply);
 
-          return (
-            <button
-              key={move.ply}
-              ref={isActive ? activeChipRef : undefined}
-              type="button"
-              className={`ticker-move-btn ${isActive ? 'is-active' : ''}`}
-              onClick={() => onSelectPly(move.ply)}
-            >
-              {isWhite && (
-                <span className="ticker-move-num">{moveNumber}.</span>
-              )}
-              <span>{move.san}</span>
-              {badge && (
-                <span
-                  className="ticker-move-badge"
-                  style={{ color: badge.color }}
-                >
-                  {badge.symbol}
-                </span>
-              )}
-            </button>
-          );
-        })
-      )}
+            return (
+              <button
+                key={move.ply}
+                ref={isActive ? activeChipRef : undefined}
+                type="button"
+                className={`ticker-move-btn ${isActive ? 'is-active' : ''}`}
+                onClick={() => onSelectPly(move.ply)}
+              >
+                {isWhite && (
+                  <span className="ticker-move-num">{moveNumber}.</span>
+                )}
+                <span>{move.san}</span>
+                {badge && (
+                  <span
+                    className="ticker-move-badge"
+                    style={{ color: badge.color }}
+                  >
+                    {badge.symbol}
+                  </span>
+                )}
+              </button>
+            );
+          })
+        )}
+      </div>
     </div>
   );
 }
