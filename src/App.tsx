@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
+import { BoardOptionsSheet } from './components/BoardOptionsSheet';
 import { BotAvatar } from './components/BotAvatar';
 import { ChessBoard } from './components/ChessBoard';
 import { EvalBar } from './components/EvalBar';
@@ -7,6 +8,12 @@ import { GameControls } from './components/GameControls';
 import { GameReviewPanel } from './components/GameReviewPanel';
 import { HomeHub } from './components/HomeHub';
 import { HorizontalMoveTicker } from './components/HorizontalMoveTicker';
+import {
+  ImportGameDialog,
+  type ImportDialogTab,
+  type ImportedChessComSelection,
+} from './components/ImportGameDialog';
+import { LanLobbyDialog } from './components/LanLobbyDialog';
 import { MainMenu, type BotsArenaMode } from './components/MainMenu';
 import { MoveHistory } from './components/MoveHistory';
 import { NavSidebar, type AppTab } from './components/NavSidebar';
@@ -14,7 +21,8 @@ import { PlayerBanner } from './components/PlayerBanner';
 import { PromotionDialog } from './components/PromotionDialog';
 import { PuzzleTrainer } from './components/PuzzleTrainer';
 import { ThemePickerDialog } from './components/ThemePickerDialog';
-import { formatEvalText } from './game/chessHelpers';
+import { DEFAULT_POSITION, formatEvalText } from './game/chessHelpers';
+import { localizeOpeningName } from './game/openings';
 import {
   OFFLINE_PUZZLES,
   loadPuzzleProgress,
@@ -23,6 +31,7 @@ import {
 import type { MoveRecord } from './game/types';
 import { useChessGame } from './game/useChessGame';
 import { useI18n } from './i18n/I18nContext';
+import { useLanMultiplayer } from './lan/useLanMultiplayer';
 import {
   localizeBot,
   localizeBotReaction,
@@ -50,12 +59,133 @@ function getInitialTab(): AppTab {
   return 'home';
 }
 
+function getInitialJoinAddress(): string {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.search).get('join')?.trim() ?? '';
+}
+
+type BarIconName =
+  | 'more'
+  | 'undo'
+  | 'back'
+  | 'forward'
+  | 'start'
+  | 'end'
+  | 'rematch'
+  | 'review'
+  | 'draw'
+  | 'flag'
+  | 'play'
+  | 'pause';
+
+function BarIcon({ name }: { name: BarIconName }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="board-bar-svg"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {name === 'more' && (
+        <>
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </>
+      )}
+      {name === 'undo' && (
+        <>
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </>
+      )}
+      {name === 'back' && <polyline points="15 18 9 12 15 6" />}
+      {name === 'forward' && <polyline points="9 18 15 12 9 6" />}
+      {name === 'start' && (
+        <>
+          <line x1="6" y1="5" x2="6" y2="19" />
+          <polyline points="17 18 11 12 17 6" />
+        </>
+      )}
+      {name === 'end' && (
+        <>
+          <polyline points="7 18 13 12 7 6" />
+          <line x1="18" y1="5" x2="18" y2="19" />
+        </>
+      )}
+      {name === 'rematch' && (
+        <>
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </>
+      )}
+      {name === 'review' && (
+        <>
+          <circle cx="11" cy="11" r="6" />
+          <path d="m20 20-4.2-4.2" />
+        </>
+      )}
+      {name === 'draw' && (
+        <>
+          <path d="M5 12h14" />
+          <path d="M8 7h8M8 17h8" />
+        </>
+      )}
+      {name === 'flag' && (
+        <>
+          <path d="M5 21V4" />
+          <path d="M5 4h11l-2 4 2 4H5" />
+        </>
+      )}
+      {name === 'play' && <polygon points="7 4 19 12 7 20 7 4" />}
+      {name === 'pause' && (
+        <>
+          <rect x="6" y="5" width="4" height="14" rx="1" />
+          <rect x="14" y="5" width="4" height="14" rx="1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+const SHOW_EVAL_KEY = 'ddchess_show_eval_v1';
+
+function loadShowEvalInGame(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    const raw = localStorage.getItem(SHOW_EVAL_KEY);
+    return raw !== '0' && raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 export function App() {
   const { locale, t } = useI18n();
   const [activeTab, setActiveTab] = useState<AppTab>(() => getInitialTab());
   const [botsMenuMode, setBotsMenuMode] = useState<BotsArenaMode>('vs-bot');
-  const [hasActiveGame, setHasActiveGame] = useState<boolean>(false);
   const [themeOpen, setThemeOpen] = useState<boolean>(false);
+  const [importOpen, setImportOpen] = useState<boolean>(false);
+  const [importTab, setImportTab] = useState<ImportDialogTab>('chesscom');
+  const [analysisPlayers, setAnalysisPlayers] = useState<{
+    white: { name: string; rating?: number };
+    black: { name: string; rating?: number };
+  } | null>(null);
+  const [boardOptionsOpen, setBoardOptionsOpen] = useState<boolean>(false);
+  const [initialJoinAddr] = useState<string>(() => getInitialJoinAddress());
+  const [lanOpen, setLanOpen] = useState<boolean>(
+    () => getInitialJoinAddress().length > 0
+  );
+  const [lanDialogTab, setLanDialogTab] = useState<'host' | 'join'>(() =>
+    getInitialJoinAddress() ? 'join' : 'host'
+  );
+  const [showEvalInGame, setShowEvalInGame] = useState<boolean>(() =>
+    loadShowEvalInGame()
+  );
   const [analysisSideTab, setAnalysisSideTab] = useState<'review' | 'moves'>(
     'review'
   );
@@ -79,13 +209,98 @@ export function App() {
   const reviewAbortRef = useRef<AbortController | null>(null);
   const reviewedMovesSigRef = useRef<string>('');
 
-  const game = useChessGame({
-    paused: activeTab !== 'play' && activeTab !== 'analysis',
+  const gameRef = useRef<ReturnType<typeof useChessGame> | null>(null);
+
+  const lan = useLanMultiplayer({
+    onGameStart: ({ playerColor, timeControlId, opponentName, initialFen }) => {
+      gameRef.current?.startLanGame({
+        playerColor,
+        timeControlId,
+        opponentName,
+        initialFen,
+      });
+      setHasActiveGame(true);
+      setActiveTab('play');
+      setLanOpen(false);
+    },
+    onRemoteMove: (move) => {
+      gameRef.current?.applyRemoteMove(move);
+    },
+    onStateSync: (sync) => {
+      gameRef.current?.applyLanStateSync(sync);
+      setHasActiveGame(true);
+    },
+    onRemoteOutcome: (outcome) => {
+      gameRef.current?.applyRemoteOutcome(outcome);
+    },
+    getSyncSnapshot: () => {
+      const g = gameRef.current;
+      return {
+        initialFen: g?.initialFen ?? DEFAULT_POSITION,
+        movesUci: g?.moves.map((m) => m.uci) ?? [],
+        clocksMs: g?.clocksMs ?? { w: 0, b: 0 },
+        forcedOutcome:
+          g && g.liveStatus.status !== 'playing' &&
+          (g.liveStatus.status === 'resigned' ||
+            g.liveStatus.status === 'timeout' ||
+            g.liveStatus.status === 'draw_agreed')
+            ? {
+                status: g.liveStatus.status,
+                winner: g.liveStatus.winner,
+              }
+            : null,
+        playerColor: g?.playerColor ?? 'w',
+        timeControlId: g?.activeTimeControl.id ?? 'unlimited',
+      };
+    },
   });
 
+  const lanConnected = lan.status === 'connected' && !lan.peerDisconnected;
+
+  const game = useChessGame({
+    paused: activeTab !== 'play' && activeTab !== 'analysis',
+    lanPeerConnected: lanConnected,
+    onLanMoveCommitted: (record, clocksMs) => {
+      lan.sendMove({
+        from: record.from,
+        to: record.to,
+        promotion: record.promotion,
+        ply: record.ply,
+        clocksMs,
+      });
+    },
+    onLanTimeout: (loser) => {
+      lan.sendTimeout(loser);
+    },
+  });
+  gameRef.current = game;
+
+  const [hasActiveGame, setHasActiveGame] = useState<boolean>(
+    () => game.hasRestoredGame
+  );
+
+  const toggleShowEvalInGame = useCallback(() => {
+    setShowEvalInGame((prev) => {
+      const next = !prev;
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(SHOW_EVAL_KEY, next ? '1' : '0');
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const openImportDialog = useCallback((tab: ImportDialogTab) => {
+    setImportTab(tab);
+    setImportOpen(true);
+  }, []);
+
   const currentMovesSig = useMemo(
-    () => game.moves.map((m) => m.uci).join(' '),
-    [game.moves]
+    () => `${game.initialFen}|${game.moves.map((m) => m.uci).join(' ')}`,
+    [game.initialFen, game.moves]
   );
 
   // Invalidate old review report if the moves list changes
@@ -114,44 +329,51 @@ export function App() {
     setReviewStatus('idle');
   }, []);
 
-  const startReviewForMoves = useCallback(async (targetMoves: MoveRecord[]) => {
-    if (targetMoves.length === 0) return;
-    reviewAbortRef.current?.abort();
-    const controller = new AbortController();
-    reviewAbortRef.current = controller;
+  const startReviewForMoves = useCallback(
+    async (
+      targetMoves: MoveRecord[],
+      startFen: string = DEFAULT_POSITION
+    ) => {
+      if (targetMoves.length === 0) return;
+      reviewAbortRef.current?.abort();
+      const controller = new AbortController();
+      reviewAbortRef.current = controller;
 
-    const sig = targetMoves.map((m) => m.uci).join(' ');
-    reviewedMovesSigRef.current = sig;
+      const sig = `${startFen}|${targetMoves.map((m) => m.uci).join(' ')}`;
+      reviewedMovesSigRef.current = sig;
 
-    setReviewReport(null);
-    setReviewStatus('running');
-    setReviewError(null);
-    setReviewProgress({ done: 0, total: targetMoves.length + 1 });
+      setReviewReport(null);
+      setReviewStatus('running');
+      setReviewError(null);
+      setReviewProgress({ done: 0, total: targetMoves.length + 1 });
 
-    try {
-      const report = await analyzeGameWithStockfish(
-        targetMoves,
-        (done, total) => {
-          if (!controller.signal.aborted) {
-            setReviewProgress({ done, total });
-          }
-        },
-        controller.signal,
-        locale
-      );
+      try {
+        const report = await analyzeGameWithStockfish(
+          targetMoves,
+          (done, total) => {
+            if (!controller.signal.aborted) {
+              setReviewProgress({ done, total });
+            }
+          },
+          controller.signal,
+          locale,
+          startFen
+        );
 
-      if (!controller.signal.aborted) {
-        setReviewReport(report);
-        setReviewStatus('idle');
+        if (!controller.signal.aborted) {
+          setReviewReport(report);
+          setReviewStatus('idle');
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setReviewStatus('error');
+        setReviewError(
+          err instanceof Error ? err.message : t('review.errorFallback')
+        );
       }
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      setReviewStatus('error');
-      setReviewError(
-        err instanceof Error ? err.message : t('review.errorFallback')
-      );
-    }
-  }, [locale, t]);
+    },
+    [locale, t]
+  );
 
   const dailyPuzzle = useMemo(() => {
     const nextUnsolved = OFFLINE_PUZZLES.find(
@@ -169,6 +391,16 @@ export function App() {
         : game.capturedSummary.capturedByBlack;
     const rawDiff = game.capturedSummary.materialDiff;
     const materialAdvantage = color === 'w' ? rawDiff : -rawDiff;
+
+    const hasClock =
+      activeTab === 'play' && game.activeTimeControl.initialMs > 0;
+    const clockMs = hasClock ? game.clocksMs[color] : null;
+    const clockActive =
+      hasClock &&
+      game.moves.length > 0 &&
+      game.liveStatus.status === 'playing' &&
+      game.liveStatus.turn === color &&
+      !(game.gameMode === 'bot-vs-bot' && game.botBattlePaused);
 
     if (game.gameMode === 'bot-vs-bot') {
       const slotBot = color === 'w' ? game.whiteBot : game.blackBot;
@@ -188,6 +420,8 @@ export function App() {
           game.liveStatus.turn === color,
         capturedPieces,
         materialAdvantage,
+        clockMs,
+        clockActive,
       };
     }
 
@@ -205,6 +439,45 @@ export function App() {
         isThinking: isBot && game.botThinking && !game.isViewingHistory,
         capturedPieces,
         materialAdvantage,
+        clockMs,
+        clockActive,
+      };
+    }
+
+    if (game.gameMode === 'lan') {
+      const isLocal = color === game.playerColor;
+      return {
+        name: isLocal
+          ? lan.playerName.trim() || t('common.you')
+          : game.lanOpponentName,
+        color,
+        isBot: false,
+        isTurn:
+          game.displayStatus.status === 'playing' &&
+          game.displayStatus.turn === color,
+        isThinking: false,
+        capturedPieces,
+        materialAdvantage,
+        clockMs,
+        clockActive,
+      };
+    }
+
+    if (game.gameMode === 'analysis' && analysisPlayers) {
+      const player = color === 'w' ? analysisPlayers.white : analysisPlayers.black;
+      return {
+        name: player.name,
+        color,
+        isBot: false,
+        elo: player.rating,
+        isTurn:
+          game.displayStatus.status === 'playing' &&
+          game.displayStatus.turn === color,
+        isThinking: false,
+        capturedPieces,
+        materialAdvantage,
+        clockMs,
+        clockActive,
       };
     }
 
@@ -218,6 +491,8 @@ export function App() {
       isThinking: false,
       capturedPieces,
       materialAdvantage,
+      clockMs,
+      clockActive,
     };
   };
 
@@ -226,7 +501,9 @@ export function App() {
 
   const isBoardView = activeTab === 'play' || activeTab === 'analysis';
   const controllableColor =
-    game.gameMode === 'bot' ? game.playerColor : 'both';
+    game.gameMode === 'bot' || game.gameMode === 'lan'
+      ? game.playerColor
+      : 'both';
 
   // Review overlays (badges in scoresheet + badge & best-move arrow on board)
   const reviewMoveBadges = useMemo(() => {
@@ -274,12 +551,14 @@ export function App() {
 
   const handleSelectTab = (tab: AppTab) => {
     if (tab === 'analysis' && game.gameMode !== 'analysis') {
+      setAnalysisPlayers(null);
       if (hasActiveGame && game.moves.length > 0) {
-        game.openAnalysis(game.moves, game.orientation);
+        game.openAnalysis(game.moves, game.orientation, game.initialFen);
       } else {
         game.openAnalysis([], 'w');
       }
     } else if (tab === 'play' && game.gameMode === 'analysis') {
+      setAnalysisPlayers(null);
       game.startNewGame({
         bot: game.selectedBot,
         side: game.sideChoice,
@@ -292,10 +571,83 @@ export function App() {
   const handleOpenGameReview = () => {
     const movesCopy = [...game.moves];
     const orient = game.orientation;
-    game.openAnalysis(movesCopy, orient);
+    const startFen = game.initialFen;
+    setAnalysisPlayers(null);
+    game.openAnalysis(movesCopy, orient, startFen);
     setActiveTab('analysis');
-    void startReviewForMoves(movesCopy);
+    void startReviewForMoves(movesCopy, startFen);
   };
+
+  const handleImportChessComGame = useCallback(
+    (selection: ImportedChessComSelection) => {
+      const res = game.importPosition(selection.pgn, selection.orientation);
+      if (res.ok) {
+        setAnalysisPlayers({
+          white: selection.white,
+          black: selection.black,
+        });
+        setActiveTab('analysis');
+        setAnalysisSideTab('review');
+        if (res.moves.length > 0) {
+          void startReviewForMoves(res.moves, res.initialFen);
+        }
+      }
+      return res;
+    },
+    [game, startReviewForMoves]
+  );
+
+  const handleImportPgn = useCallback(
+    (input: string, autoReview: boolean) => {
+      const res = game.importPosition(input);
+      if (res.ok) {
+        const headers = res.headers;
+        if (headers?.white || headers?.black) {
+          setAnalysisPlayers({
+            white: {
+              name: headers.white ?? t('common.white'),
+              rating: headers.whiteElo,
+            },
+            black: {
+              name: headers.black ?? t('common.black'),
+              rating: headers.blackElo,
+            },
+          });
+        } else {
+          setAnalysisPlayers(null);
+        }
+        setActiveTab('analysis');
+        setAnalysisSideTab(res.moves.length > 0 ? 'review' : 'moves');
+        if (autoReview && res.moves.length > 0) {
+          void startReviewForMoves(res.moves, res.initialFen);
+        }
+      }
+      return res;
+    },
+    [game, startReviewForMoves, t]
+  );
+
+  const openingLabel = game.opening
+    ? `${game.opening.eco} · ${localizeOpeningName(game.opening, locale)}`
+    : null;
+
+  const isEvalVisible =
+    activeTab === 'analysis' ||
+    (showEvalInGame &&
+      !(game.gameMode === 'lan' && game.liveStatus.status === 'playing'));
+
+  const handleResign = useCallback(() => {
+    game.resignGame();
+    if (game.gameMode === 'lan') {
+      lan.sendResign();
+    }
+  }, [game, lan]);
+
+  const handleDisconnectLan = useCallback(async () => {
+    await lan.disconnect();
+    setLanDialogTab('host');
+    setLanOpen(true);
+  }, [lan]);
 
   return (
     <div className="app-frame">
@@ -304,11 +656,15 @@ export function App() {
         hasActiveGame={hasActiveGame}
         engineReady={game.engineReady}
         engineError={game.engineError}
+        soundEnabled={game.soundEnabled}
+        showEvalInGame={showEvalInGame}
         onSelectTab={handleSelectTab}
         onOpenTheme={() => setThemeOpen(true)}
+        onToggleSound={game.toggleSound}
+        onToggleShowEval={toggleShowEvalInGame}
       />
 
-      <div className="app-main">
+      <div className={`app-main ${isBoardView ? 'is-board-view' : ''}`}>
         {activeTab === 'home' && (
           <HomeHub
             gameMode={game.gameMode}
@@ -326,14 +682,22 @@ export function App() {
             puzzleProgress={puzzleProgress}
             totalPuzzles={OFFLINE_PUZZLES.length}
             savedGames={game.savedGames}
+            timeControlId={game.timeControlId}
+            soundEnabled={game.soundEnabled}
+            showEvalInGame={showEvalInGame}
             onChangeSideChoice={game.setSideChoice}
+            onChangeTimeControl={game.setTimeControlId}
+            onToggleSound={game.toggleSound}
+            onToggleShowEval={toggleShowEvalInGame}
             onQuickPlayBot={(bot) => {
+              setAnalysisPlayers(null);
               game.startNewGame({ bot, side: game.sideChoice });
               setHasActiveGame(true);
               setActiveTab('play');
             }}
             onResumeGame={() => {
               if (game.gameMode === 'analysis') {
+                setAnalysisPlayers(null);
                 game.startNewGame({
                   bot: game.selectedBot,
                   side: game.sideChoice,
@@ -342,10 +706,16 @@ export function App() {
               setActiveTab('play');
             }}
             onStartLocal2P={() => {
+              setAnalysisPlayers(null);
               game.startLocalTwoPlayer();
               setHasActiveGame(true);
               setActiveTab('play');
             }}
+            onOpenLan={() => {
+              setLanDialogTab(lan.status === 'connected' ? 'host' : 'host');
+              setLanOpen(true);
+            }}
+            lanConnected={lanConnected}
             onOpenBots={() => {
               setBotsMenuMode('vs-bot');
               setActiveTab('bots');
@@ -355,11 +725,13 @@ export function App() {
               setActiveTab('bots');
             }}
             onOpenPuzzles={() => setActiveTab('puzzles')}
-            onOpenAnalysis={(movesToLoad, orient) => {
-              game.openAnalysis(movesToLoad, orient);
+            onOpenChessComImport={() => openImportDialog('chesscom')}
+            onOpenAnalysis={(movesToLoad, orient, startFen) => {
+              setAnalysisPlayers(null);
+              game.openAnalysis(movesToLoad, orient, startFen);
               setActiveTab('analysis');
               if (movesToLoad && movesToLoad.length > 0) {
-                void startReviewForMoves(movesToLoad);
+                void startReviewForMoves(movesToLoad, startFen);
               }
             }}
             onOpenTheme={() => setThemeOpen(true)}
@@ -378,7 +750,9 @@ export function App() {
             selectedWhiteBot={game.selectedWhiteBot}
             selectedBlackBot={game.selectedBlackBot}
             sideChoice={game.sideChoice}
+            timeControlId={game.timeControlId}
             battleSpeed={game.botBattleSpeed}
+            botProgress={game.botProgress}
             engineReady={game.engineReady}
             engineError={game.engineError}
             canResume={hasActiveGame}
@@ -393,6 +767,7 @@ export function App() {
             onSwapBattleBots={game.swapBattleBots}
             onChangeCustomElo={game.setCustomElo}
             onChangeSideChoice={game.setSideChoice}
+            onChangeTimeControl={game.setTimeControlId}
             onChangeBattleSpeed={game.setBotBattleSpeed}
             onStartGame={() => {
               game.startNewGame({
@@ -419,6 +794,7 @@ export function App() {
         {activeTab === 'puzzles' && (
           <PuzzleTrainer
             progress={puzzleProgress}
+            soundEnabled={game.soundEnabled}
             onProgressChange={setPuzzleProgress}
           />
         )}
@@ -439,11 +815,7 @@ export function App() {
           const activeMoveNumber = activeReviewedMove
             ? Math.ceil(activeReviewedMove.ply / 2)
             : 0;
-          const hasMobileCoachStrip =
-            activeTab === 'analysis' &&
-            (reviewStatus === 'running' ||
-              reviewReport !== null ||
-              game.moves.length > 0);
+          const hasMobileCoachStrip = activeTab === 'analysis';
 
           return (
             <div className="play-workspace">
@@ -601,23 +973,133 @@ export function App() {
                             <button
                               type="button"
                               className="btn btn-primary btn-xs"
-                              onClick={() => startReviewForMoves(game.moves)}
+                              onClick={() =>
+                                startReviewForMoves(game.moves, game.initialFen)
+                              }
                             >
                               {t('play.startReviewShort')}
                             </button>
                             <button
                               type="button"
                               className="btn btn-secondary btn-xs"
-                              onClick={() =>
-                                game.openAnalysis([], game.orientation)
-                              }
+                              onClick={() => {
+                                setAnalysisPlayers(null);
+                                game.openAnalysis([], game.orientation);
+                              }}
                             >
                               {t('common.clearShort')}
                             </button>
                           </div>
                         )}
+
+                      {reviewStatus !== 'running' &&
+                        !reviewReport &&
+                        game.moves.length === 0 && (
+                          <div className="mobile-coach-top">
+                            <span className="mobile-coach-title">
+                              {t('play.analysisTitle')}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-xs"
+                              onClick={() => openImportDialog('chesscom')}
+                            >
+                              {t('play.chessComBtn')}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={() => openImportDialog('pgn')}
+                            >
+                              {t('play.importBtn')}
+                            </button>
+                          </div>
+                        )}
                     </div>
                   )}
+
+                  {activeTab === 'play' &&
+                    game.gameMode === 'lan' && (
+                      <div className="lan-status-strip" aria-live="polite">
+                        <div className="lan-status-strip-main">
+                          <span
+                            className={`lan-dot ${
+                              lanConnected ? 'is-online' : 'is-offline'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className="lan-strip-label">
+                            {lanConnected
+                              ? `${game.lanOpponentName}${
+                                  lan.latencyMs !== null
+                                    ? ` · ${t('lan.ping', { ms: lan.latencyMs })}`
+                                    : ''
+                                }`
+                              : t('lan.statusDisconnected')}
+                          </span>
+                        </div>
+
+                        {lan.incomingDrawOffer &&
+                          game.liveStatus.status === 'playing' && (
+                            <div className="lan-offer-actions">
+                              <span className="lan-offer-text">
+                                {t('lan.drawOfferedIncoming')}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={() => lan.respondDraw(true)}
+                              >
+                                {t('common.accept')}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-xs"
+                                onClick={() => lan.respondDraw(false)}
+                              >
+                                {t('common.decline')}
+                              </button>
+                            </div>
+                          )}
+
+                        {!lan.incomingDrawOffer &&
+                          lan.outgoingDrawOffer &&
+                          game.liveStatus.status === 'playing' && (
+                            <span className="lan-offer-text">
+                              {t('lan.drawOfferedSent')}
+                            </span>
+                          )}
+
+                        {lan.incomingRematchOffer && (
+                          <div className="lan-offer-actions">
+                            <span className="lan-offer-text">
+                              {t('lan.rematchOfferedIncoming')}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-xs"
+                              onClick={() => lan.respondRematch(true)}
+                            >
+                              {t('common.accept')}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={() => lan.respondRematch(false)}
+                            >
+                              {t('common.decline')}
+                            </button>
+                          </div>
+                        )}
+
+                        {!lan.incomingRematchOffer &&
+                          lan.outgoingRematchOffer && (
+                            <span className="lan-offer-text">
+                              {t('lan.rematchOfferedSent')}
+                            </span>
+                          )}
+                      </div>
+                    )}
 
                   {activeTab === 'play' &&
                     (game.gameMode === 'bot' ||
@@ -644,11 +1126,13 @@ export function App() {
                       </div>
                     )}
 
-                  <div className="board-stage">
-                    <EvalBar
-                      evalScore={game.evalScore}
-                      orientation={game.orientation}
-                    />
+                  <div className={`board-stage ${isEvalVisible ? '' : 'no-eval'}`}>
+                    {isEvalVisible && (
+                      <EvalBar
+                        evalScore={game.evalScore}
+                        orientation={game.orientation}
+                      />
+                    )}
 
                     <div className="board-stack">
                       <PlayerBanner {...getPlayerBannerProps(topColor)} />
@@ -674,9 +1158,7 @@ export function App() {
 
                   {activeTab === 'play' ? (
                     <div
-                      className={`unified-board-bar ${
-                        game.gameMode === 'bot-vs-bot' ? 'is-battle' : ''
-                      }`}
+                      className="unified-board-bar"
                       role="toolbar"
                       aria-label={t('play.boardNavAria')}
                     >
@@ -684,123 +1166,223 @@ export function App() {
                         <>
                           <button
                             type="button"
-                            className="btn btn-icon board-nav-btn"
+                            className="board-bar-btn"
+                            onClick={() => setBoardOptionsOpen(true)}
+                            aria-label={t('bar.more')}
+                          >
+                            <BarIcon name="more" />
+                            <span className="board-bar-label">{t('bar.more')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="board-bar-btn"
                             onClick={game.toggleBotBattlePause}
                             aria-label={
                               game.botBattlePaused
                                 ? t('common.resume')
                                 : t('common.pause')
                             }
-                            title={
-                              game.botBattlePaused
-                                ? t('common.resume')
-                                : t('common.pause')
-                            }
                           >
-                            {game.botBattlePaused ? '▶' : '⏸'}
+                            <BarIcon
+                              name={game.botBattlePaused ? 'play' : 'pause'}
+                            />
+                            <span className="board-bar-label">
+                              {game.botBattlePaused
+                                ? t('common.resume')
+                                : t('common.pause')}
+                            </span>
                           </button>
                           <button
                             type="button"
-                            className="btn btn-secondary btn-xs board-speed-btn"
+                            className="board-bar-btn"
                             onClick={game.cycleBotBattleSpeed}
                             aria-label={t('common.speed')}
-                            title={t('common.speed')}
                           >
-                            {game.botBattleSpeed === 'slow'
-                              ? '0.5×'
-                              : game.botBattleSpeed === 'fast'
-                                ? '2×'
-                                : '1×'}
+                            <span className="board-bar-speed">
+                              {game.botBattleSpeed === 'slow'
+                                ? '0.5×'
+                                : game.botBattleSpeed === 'fast'
+                                  ? '2×'
+                                  : '1×'}
+                            </span>
+                            <span className="board-bar-label">{t('common.speed')}</span>
                           </button>
                           <button
                             type="button"
-                            className="btn btn-icon board-nav-btn"
-                            onClick={game.flipBoard}
-                            aria-label={t('common.flipBoard')}
-                            title={t('common.flipBoard')}
-                          >
-                            ⟳
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-icon board-nav-step"
+                            className="board-bar-btn"
                             onClick={game.stepBack}
                             disabled={game.viewIndex === 0}
                             aria-label={t('history.stepBack')}
                             title={t('history.stepBackHint')}
                           >
-                            &lt;
+                            <BarIcon name="back" />
+                            <span className="board-bar-label">{t('bar.back')}</span>
                           </button>
                           <button
                             type="button"
-                            className="btn btn-icon board-nav-step"
+                            className="board-bar-btn"
                             onClick={game.stepForward}
                             disabled={game.viewIndex === game.moves.length}
                             aria-label={t('history.stepForward')}
                             title={t('history.stepForwardHint')}
                           >
-                            &gt;
+                            <BarIcon name="forward" />
+                            <span className="board-bar-label">{t('bar.forward')}</span>
+                          </button>
+                        </>
+                      ) : game.gameMode === 'lan' ? (
+                        <>
+                          <button
+                            type="button"
+                            className="board-bar-btn"
+                            onClick={() => setBoardOptionsOpen(true)}
+                            aria-label={t('bar.more')}
+                          >
+                            <BarIcon name="more" />
+                            <span className="board-bar-label">{t('bar.more')}</span>
                           </button>
                           <button
                             type="button"
-                            className="btn btn-secondary btn-xs board-rematch-btn"
-                            onClick={() => game.startBotVsBot()}
+                            className="board-bar-btn"
+                            onClick={lan.offerDraw}
+                            disabled={
+                              !lanConnected ||
+                              game.liveStatus.status !== 'playing' ||
+                              lan.outgoingDrawOffer
+                            }
+                            aria-label={t('common.drawOffer')}
                           >
-                            {t('common.rematch')}
+                            <BarIcon name="draw" />
+                            <span className="board-bar-label">
+                              {lan.outgoingDrawOffer ? '…' : t('common.drawOffer')}
+                            </span>
+                          </button>
+                          {game.liveStatus.status === 'playing' ? (
+                            <button
+                              type="button"
+                              className="board-bar-btn is-danger"
+                              onClick={handleResign}
+                              aria-label={t('common.resign')}
+                            >
+                              <BarIcon name="flag" />
+                              <span className="board-bar-label">
+                                {t('common.resign')}
+                              </span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="board-bar-btn is-accent"
+                              disabled={!lanConnected || lan.outgoingRematchOffer}
+                              onClick={lan.offerRematch}
+                              aria-label={t('common.rematch')}
+                            >
+                              <BarIcon name="rematch" />
+                              <span className="board-bar-label">
+                                {lan.outgoingRematchOffer
+                                  ? '…'
+                                  : t('common.rematch')}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="board-bar-btn"
+                            onClick={game.stepBack}
+                            disabled={game.viewIndex === 0}
+                            aria-label={t('history.stepBack')}
+                            title={t('history.stepBackHint')}
+                          >
+                            <BarIcon name="back" />
+                            <span className="board-bar-label">{t('bar.back')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="board-bar-btn"
+                            onClick={game.stepForward}
+                            disabled={game.viewIndex === game.moves.length}
+                            aria-label={t('history.stepForward')}
+                            title={t('history.stepForwardHint')}
+                          >
+                            <BarIcon name="forward" />
+                            <span className="board-bar-label">{t('bar.forward')}</span>
                           </button>
                         </>
                       ) : (
                         <>
                           <button
                             type="button"
-                            className="btn btn-icon board-nav-btn"
+                            className="board-bar-btn"
+                            onClick={() => setBoardOptionsOpen(true)}
+                            aria-label={t('bar.more')}
+                          >
+                            <BarIcon name="more" />
+                            <span className="board-bar-label">{t('bar.more')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="board-bar-btn"
                             onClick={game.undoMove}
-                            disabled={game.moves.length === 0}
+                            disabled={
+                              game.moves.length === 0 ||
+                              game.liveStatus.status !== 'playing'
+                            }
                             aria-label={t('common.undo')}
                             title={t('common.undo')}
                           >
-                            ↶
+                            <BarIcon name="undo" />
+                            <span className="board-bar-label">{t('bar.undo')}</span>
                           </button>
                           <button
                             type="button"
-                            className="btn btn-icon board-nav-btn"
-                            onClick={game.flipBoard}
-                            aria-label={t('common.flipBoard')}
-                            title={t('common.flipBoard')}
-                          >
-                            ⟳
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-icon board-nav-step"
+                            className="board-bar-btn"
                             onClick={game.stepBack}
                             disabled={game.viewIndex === 0}
                             aria-label={t('history.stepBack')}
                             title={t('history.stepBackHint')}
                           >
-                            &lt;
+                            <BarIcon name="back" />
+                            <span className="board-bar-label">{t('bar.back')}</span>
                           </button>
                           <button
                             type="button"
-                            className="btn btn-icon board-nav-step"
+                            className="board-bar-btn"
                             onClick={game.stepForward}
                             disabled={game.viewIndex === game.moves.length}
                             aria-label={t('history.stepForward')}
                             title={t('history.stepForwardHint')}
                           >
-                            &gt;
+                            <BarIcon name="forward" />
+                            <span className="board-bar-label">{t('bar.forward')}</span>
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-xs board-rematch-btn"
-                            onClick={() =>
-                              game.gameMode === 'local-2p'
-                                ? game.startLocalTwoPlayer()
-                                : game.startNewGame()
-                            }
-                          >
-                            {t('common.rematch')}
-                          </button>
+                          {game.liveStatus.status !== 'playing' &&
+                          game.moves.length > 0 ? (
+                            <button
+                              type="button"
+                              className="board-bar-btn is-accent"
+                              onClick={handleOpenGameReview}
+                              aria-label={t('play.gameReview')}
+                            >
+                              <BarIcon name="review" />
+                              <span className="board-bar-label">{t('bar.review')}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="board-bar-btn"
+                              onClick={() =>
+                                game.gameMode === 'local-2p'
+                                  ? game.startLocalTwoPlayer()
+                                  : game.startNewGame()
+                              }
+                              aria-label={t('common.rematch')}
+                            >
+                              <BarIcon name="rematch" />
+                              <span className="board-bar-label">
+                                {t('common.rematch')}
+                              </span>
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
@@ -812,52 +1394,56 @@ export function App() {
                     >
                       <button
                         type="button"
-                        className="btn btn-icon board-nav-btn"
+                        className="board-bar-btn"
+                        onClick={() => setBoardOptionsOpen(true)}
+                        aria-label={t('bar.more')}
+                      >
+                        <BarIcon name="more" />
+                        <span className="board-bar-label">{t('bar.more')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="board-bar-btn"
                         onClick={game.goToStart}
                         disabled={game.viewIndex === 0}
                         aria-label={t('history.goStart')}
                         title={t('history.goStartHint')}
                       >
-                        |&lt;
+                        <BarIcon name="start" />
+                        <span className="board-bar-label">{t('bar.start')}</span>
                       </button>
                       <button
                         type="button"
-                        className="btn btn-icon board-nav-step"
+                        className="board-bar-btn"
                         onClick={game.stepBack}
                         disabled={game.viewIndex === 0}
                         aria-label={t('history.stepBack')}
                         title={t('history.stepBackHint')}
                       >
-                        &lt;
+                        <BarIcon name="back" />
+                        <span className="board-bar-label">{t('bar.back')}</span>
                       </button>
                       <button
                         type="button"
-                        className="btn btn-icon board-nav-step"
+                        className="board-bar-btn"
                         onClick={game.stepForward}
                         disabled={game.viewIndex === game.moves.length}
                         aria-label={t('history.stepForward')}
                         title={t('history.stepForwardHint')}
                       >
-                        &gt;
+                        <BarIcon name="forward" />
+                        <span className="board-bar-label">{t('bar.forward')}</span>
                       </button>
                       <button
                         type="button"
-                        className="btn btn-icon board-nav-btn"
+                        className="board-bar-btn"
                         onClick={game.goToEnd}
                         disabled={game.viewIndex === game.moves.length}
                         aria-label={t('history.goEnd')}
                         title={t('history.goEndHint')}
                       >
-                        &gt;|
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-icon board-nav-btn"
-                        onClick={game.flipBoard}
-                        aria-label={t('common.flipBoard')}
-                        title={t('common.flipBoard')}
-                      >
-                        ⟳
+                        <BarIcon name="end" />
+                        <span className="board-bar-label">{t('bar.end')}</span>
                       </button>
                     </div>
                   )}
@@ -885,19 +1471,31 @@ export function App() {
                         <button
                           type="button"
                           className="btn btn-secondary btn-xs"
+                          disabled={
+                            game.gameMode === 'lan' &&
+                            (!lanConnected || lan.outgoingRematchOffer)
+                          }
                           onClick={() =>
-                            game.gameMode === 'local-2p'
-                              ? game.startLocalTwoPlayer()
-                              : game.gameMode === 'bot-vs-bot'
-                                ? game.startBotVsBot()
-                                : game.gameMode === 'analysis'
-                                  ? game.openAnalysis([], game.orientation)
-                                  : game.startNewGame()
+                            game.gameMode === 'lan'
+                              ? lan.offerRematch()
+                              : game.gameMode === 'local-2p'
+                                ? game.startLocalTwoPlayer()
+                                : game.gameMode === 'bot-vs-bot'
+                                  ? game.startBotVsBot()
+                                  : game.gameMode === 'analysis'
+                                    ? (() => {
+                                        setAnalysisPlayers(null);
+                                        game.openAnalysis([], game.orientation);
+                                      })()
+                                    : game.startNewGame()
                           }
                         >
                           {activeTab === 'analysis'
                             ? t('common.clearShort')
-                            : t('common.rematch')}
+                            : game.gameMode === 'lan' &&
+                                lan.outgoingRematchOffer
+                              ? '…'
+                              : t('common.rematch')}
                         </button>
                       </div>
                     </div>
@@ -936,6 +1534,37 @@ export function App() {
                         </button>
                       </div>
 
+                      <div className="analysis-tools-row">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-xs"
+                          onClick={() => openImportDialog('chesscom')}
+                        >
+                          {t('play.chessComBtn')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => openImportDialog('pgn')}
+                        >
+                          {t('play.importBtn')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          disabled={game.displayStatus.status !== 'playing'}
+                          onClick={() => {
+                            if (game.playFromPosition(game.displayFen)) {
+                              setAnalysisPlayers(null);
+                              setHasActiveGame(true);
+                              setActiveTab('play');
+                            }
+                          }}
+                        >
+                          {t('play.playFromHere')}
+                        </button>
+                      </div>
+
                       {analysisSideTab === 'review' ? (
                         <GameReviewPanel
                           status={reviewStatus}
@@ -945,7 +1574,11 @@ export function App() {
                           bestLine={game.bestLine}
                           movesCount={game.moves.length}
                           viewIndex={game.viewIndex}
-                          onStartReview={() => startReviewForMoves(game.moves)}
+                          whiteLabel={analysisPlayers?.white.name}
+                          blackLabel={analysisPlayers?.black.name}
+                          onStartReview={() =>
+                            startReviewForMoves(game.moves, game.initialFen)
+                          }
                           onCancelReview={cancelReview}
                           onSelectPly={game.goToPly}
                         />
@@ -957,6 +1590,7 @@ export function App() {
                             pgn={game.pgn}
                             hidePlaybackBar={true}
                             moveBadges={reviewMoveBadges}
+                            openingLabel={openingLabel}
                             onSelectPly={game.goToPly}
                             onStepBack={game.stepBack}
                             onStepForward={game.stepForward}
@@ -975,9 +1609,10 @@ export function App() {
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
-                              onClick={() =>
-                                game.openAnalysis([], game.orientation)
-                              }
+                              onClick={() => {
+                                setAnalysisPlayers(null);
+                                game.openAnalysis([], game.orientation);
+                              }}
                             >
                               {t('common.clearBoard')}
                             </button>
@@ -996,17 +1631,39 @@ export function App() {
                           botBattlePaused={game.botBattlePaused}
                           botBattleSpeed={game.botBattleSpeed}
                           bestLine={game.bestLine}
-                          canUndo={game.moves.length > 0}
+                          canUndo={
+                            game.moves.length > 0 &&
+                            game.liveStatus.status === 'playing'
+                          }
+                          canResign={
+                            game.liveStatus.status === 'playing' &&
+                            (game.gameMode === 'bot' ||
+                              game.gameMode === 'local-2p' ||
+                              game.gameMode === 'lan')
+                          }
+                          lanOpponentName={game.lanOpponentName}
+                          lanConnected={lanConnected}
+                          lanLatencyMs={lan.latencyMs}
+                          lanCanOfferDraw={
+                            lanConnected && game.liveStatus.status === 'playing'
+                          }
+                          lanOutgoingDrawOffer={lan.outgoingDrawOffer}
+                          lanOutgoingRematchOffer={lan.outgoingRematchOffer}
+                          onOfferDraw={lan.offerDraw}
+                          onDisconnectLan={() => void handleDisconnectLan()}
                           onUndo={game.undoMove}
+                          onResign={handleResign}
                           onToggleBattlePause={game.toggleBotBattlePause}
                           onCycleBattleSpeed={game.cycleBotBattleSpeed}
                           onFlipBoard={game.flipBoard}
                           onRematch={() =>
-                            game.gameMode === 'local-2p'
-                              ? game.startLocalTwoPlayer()
-                              : game.gameMode === 'bot-vs-bot'
-                                ? game.startBotVsBot()
-                                : game.startNewGame()
+                            game.gameMode === 'lan'
+                              ? lan.offerRematch()
+                              : game.gameMode === 'local-2p'
+                                ? game.startLocalTwoPlayer()
+                                : game.gameMode === 'bot-vs-bot'
+                                  ? game.startBotVsBot()
+                                  : game.startNewGame()
                           }
                           onChangeOpponent={() => {
                             setBotsMenuMode(
@@ -1016,7 +1673,6 @@ export function App() {
                             );
                             setActiveTab('bots');
                           }}
-                          onOpenTheme={() => setThemeOpen(true)}
                         />
                       </div>
 
@@ -1026,6 +1682,7 @@ export function App() {
                         pgn={game.pgn}
                         hidePlaybackBar={true}
                         moveBadges={reviewMoveBadges}
+                        openingLabel={openingLabel}
                         onSelectPly={game.goToPly}
                         onStepBack={game.stepBack}
                         onStepForward={game.stepForward}
@@ -1064,7 +1721,11 @@ export function App() {
                   bestLine={game.bestLine}
                   movesCount={game.moves.length}
                   viewIndex={game.viewIndex}
-                  onStartReview={() => startReviewForMoves(game.moves)}
+                  whiteLabel={analysisPlayers?.white.name}
+                  blackLabel={analysisPlayers?.black.name}
+                  onStartReview={() =>
+                    startReviewForMoves(game.moves, game.initialFen)
+                  }
                   onCancelReview={cancelReview}
                   onSelectPly={(ply) => {
                     game.goToPly(ply);
@@ -1086,6 +1747,109 @@ export function App() {
       <ThemePickerDialog
         open={themeOpen}
         onClose={() => setThemeOpen(false)}
+      />
+
+      <ImportGameDialog
+        open={importOpen}
+        initialTab={importTab}
+        onClose={() => setImportOpen(false)}
+        onImportPgn={handleImportPgn}
+        onImportChessComGame={handleImportChessComGame}
+      />
+
+      <LanLobbyDialog
+        open={lanOpen}
+        initialTab={lanDialogTab}
+        initialJoinAddress={initialJoinAddr}
+        isNative={lan.isNative}
+        role={lan.role}
+        status={lan.status}
+        errorCode={lan.errorCode}
+        errorMessage={lan.errorMessage}
+        hostPort={lan.hostPort}
+        addresses={lan.addresses}
+        discoveredRooms={lan.discoveredRooms}
+        discovering={lan.discovering}
+        recentHosts={lan.recentHosts}
+        playerName={lan.playerName}
+        opponentName={lan.opponentName}
+        sideChoice={game.sideChoice}
+        timeControlId={game.timeControlId}
+        onChangePlayerName={lan.setPlayerName}
+        onChangeSideChoice={game.setSideChoice}
+        onChangeTimeControl={game.setTimeControlId}
+        onStartHosting={(port) =>
+          lan.startHosting({
+            port,
+            sideChoice: game.sideChoice,
+            timeControlId: game.timeControlId,
+          })
+        }
+        onStopHosting={lan.stopHosting}
+        onConnect={lan.connectToHost}
+        onDisconnect={lan.disconnect}
+        onRefreshRooms={lan.refreshRooms}
+        onOpenBoard={() => setActiveTab('play')}
+        onClose={() => setLanOpen(false)}
+      />
+
+      <BoardOptionsSheet
+        open={boardOptionsOpen}
+        onClose={() => setBoardOptionsOpen(false)}
+        activeTab={activeTab === 'analysis' ? 'analysis' : 'play'}
+        gameMode={game.gameMode}
+        canResign={
+          game.liveStatus.status === 'playing' &&
+          (game.gameMode === 'bot' ||
+            game.gameMode === 'local-2p' ||
+            game.gameMode === 'lan')
+        }
+        canUndo={game.moves.length > 0}
+        canReview={game.gameMode !== 'analysis' && game.moves.length > 0}
+        canPlayFromHere={game.displayStatus.status === 'playing'}
+        soundEnabled={game.soundEnabled}
+        showEvalInGame={showEvalInGame}
+        lanConnected={lanConnected}
+        onFlipBoard={game.flipBoard}
+        onResign={handleResign}
+        onRematch={() =>
+          game.gameMode === 'lan'
+            ? lan.offerRematch()
+            : game.gameMode === 'local-2p'
+              ? game.startLocalTwoPlayer()
+              : game.gameMode === 'bot-vs-bot'
+                ? game.startBotVsBot()
+                : game.startNewGame()
+        }
+        onChangeOpponent={() => {
+          setBotsMenuMode(
+            game.gameMode === 'bot-vs-bot' ? 'bot-vs-bot' : 'vs-bot'
+          );
+          setActiveTab('bots');
+        }}
+        onOpenGameReview={handleOpenGameReview}
+        onDisconnectLan={() => void handleDisconnectLan()}
+        onOpenLanLobby={() => {
+          setLanDialogTab('host');
+          setLanOpen(true);
+        }}
+        onOpenChessComImport={() => openImportDialog('chesscom')}
+        onOpenImport={() => openImportDialog('pgn')}
+        onPlayFromHere={() => {
+          if (game.playFromPosition(game.displayFen)) {
+            setAnalysisPlayers(null);
+            setHasActiveGame(true);
+            setActiveTab('play');
+          }
+        }}
+        onUndo={game.undoMove}
+        onClearBoard={() => {
+          setAnalysisPlayers(null);
+          game.openAnalysis([], game.orientation);
+        }}
+        onToggleSound={game.toggleSound}
+        onToggleShowEval={toggleShowEvalInGame}
+        onOpenTheme={() => setThemeOpen(true)}
       />
     </div>
   );

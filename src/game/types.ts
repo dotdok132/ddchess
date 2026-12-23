@@ -31,7 +31,10 @@ export type GameStatus =
   | 'draw_repetition'
   | 'draw_fifty'
   | 'draw_insufficient'
-  | 'draw_other';
+  | 'draw_other'
+  | 'draw_agreed'
+  | 'resigned'
+  | 'timeout';
 
 export interface GameStatusInfo {
   status: GameStatus;

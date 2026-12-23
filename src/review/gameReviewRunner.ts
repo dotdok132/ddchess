@@ -18,7 +18,8 @@ export async function analyzeGameWithStockfish(
   moves: MoveRecord[],
   onProgress: (completed: number, total: number) => void,
   signal: AbortSignal,
-  locale: Locale = 'ru'
+  locale: Locale = 'ru',
+  initialFen: string = DEFAULT_POSITION
 ): Promise<GameReviewReport> {
   if (signal.aborted) {
     throw new DOMException('Game review aborted', 'AbortError');
@@ -42,7 +43,7 @@ export async function analyzeGameWithStockfish(
       throw new DOMException('Game review aborted', 'AbortError');
     }
 
-    const fens = [DEFAULT_POSITION, ...moves.map((m) => m.fenAfter)];
+    const fens = [initialFen, ...moves.map((m) => m.fenAfter)];
     const total = fens.length;
     const analyses: PositionAnalysis[] = [];
 
@@ -106,7 +107,7 @@ export async function analyzeGameWithStockfish(
       onProgress(i + 1, total);
     }
 
-    return buildGameReviewReport(moves, analyses, locale);
+    return buildGameReviewReport(moves, analyses, locale, initialFen);
   } finally {
     signal.removeEventListener('abort', onAbort);
     client.terminate();

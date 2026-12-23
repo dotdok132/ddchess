@@ -9,8 +9,12 @@ interface NavSidebarProps {
   hasActiveGame: boolean;
   engineReady: boolean;
   engineError: string | null;
+  soundEnabled: boolean;
+  showEvalInGame: boolean;
   onSelectTab: (tab: AppTab) => void;
   onOpenTheme: () => void;
+  onToggleSound: () => void;
+  onToggleShowEval: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: AppTab; labelKey: TranslationKey }> = [
@@ -87,8 +91,12 @@ export function NavSidebar({
   hasActiveGame,
   engineReady,
   engineError,
+  soundEnabled,
+  showEvalInGame,
   onSelectTab,
   onOpenTheme,
+  onToggleSound,
+  onToggleShowEval,
 }: NavSidebarProps) {
   const { t } = useI18n();
 
@@ -135,6 +143,29 @@ export function NavSidebar({
       </div>
 
       <div className="nav-lang-wrap">
+        <div className="nav-util-row">
+          <button
+            type="button"
+            className="btn btn-secondary btn-xs nav-util-btn"
+            onClick={onToggleSound}
+            title={soundEnabled ? t('common.soundOn') : t('common.soundOff')}
+            aria-label={soundEnabled ? t('common.soundOn') : t('common.soundOff')}
+            aria-pressed={soundEnabled}
+          >
+            {soundEnabled ? '🔊' : '🔇'}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-secondary btn-xs nav-util-btn ${
+              showEvalInGame ? 'is-toggled' : ''
+            }`}
+            onClick={onToggleShowEval}
+            title={showEvalInGame ? t('common.evalOn') : t('common.evalOff')}
+            aria-pressed={showEvalInGame}
+          >
+            Eval
+          </button>
+        </div>
         <button
           type="button"
           className="btn btn-secondary btn-xs btn-full theme-trigger-btn"

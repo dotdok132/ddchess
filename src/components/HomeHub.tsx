@@ -3,6 +3,7 @@ import { DEFAULT_POSITION } from 'chess.js';
 import { BOT_ROSTER, type BotProfile } from '../engine/bots';
 import type { SavedGameRecord } from '../game/gameStorage';
 import type { ChessPuzzle, PuzzleProgress } from '../game/puzzles';
+import { TIME_CONTROLS, type TimeControlId } from '../game/timeControl';
 import type { GameStatusInfo, MoveRecord, PlayerColor, SideChoice } from '../game/types';
 import type { GameMode } from '../game/useChessGame';
 import { useI18n } from '../i18n/I18nContext';
@@ -32,14 +33,27 @@ interface HomeHubProps {
   puzzleProgress: PuzzleProgress;
   totalPuzzles: number;
   savedGames: SavedGameRecord[];
+  timeControlId: TimeControlId;
+  soundEnabled: boolean;
+  showEvalInGame: boolean;
   onChangeSideChoice: (side: SideChoice) => void;
+  onChangeTimeControl: (tc: TimeControlId) => void;
+  onToggleSound: () => void;
+  onToggleShowEval: () => void;
   onQuickPlayBot: (bot: BotProfile) => void;
   onResumeGame: () => void;
   onStartLocal2P: () => void;
+  onOpenLan: () => void;
+  lanConnected?: boolean;
   onOpenBots: () => void;
   onOpenBotArena: () => void;
   onOpenPuzzles: () => void;
-  onOpenAnalysis: (moves?: MoveRecord[], orientation?: PlayerColor) => void;
+  onOpenChessComImport: () => void;
+  onOpenAnalysis: (
+    moves?: MoveRecord[],
+    orientation?: PlayerColor,
+    initialFen?: string
+  ) => void;
   onOpenTheme: () => void;
 }
 
@@ -69,13 +83,22 @@ export function HomeHub({
   puzzleProgress,
   totalPuzzles,
   savedGames = [],
+  timeControlId,
+  soundEnabled,
+  showEvalInGame,
   onChangeSideChoice,
+  onChangeTimeControl,
+  onToggleSound,
+  onToggleShowEval,
   onQuickPlayBot,
   onResumeGame,
   onStartLocal2P,
+  onOpenLan,
+  lanConnected = false,
   onOpenBots,
   onOpenBotArena,
   onOpenPuzzles,
+  onOpenChessComImport,
   onOpenAnalysis,
   onOpenTheme,
 }: HomeHubProps) {
@@ -143,6 +166,27 @@ export function HomeHub({
           </div>
           <button
             type="button"
+            className="btn btn-secondary btn-xs"
+            onClick={onToggleSound}
+            title={soundEnabled ? t('common.soundOn') : t('common.soundOff')}
+            aria-label={soundEnabled ? t('common.soundOn') : t('common.soundOff')}
+            aria-pressed={soundEnabled}
+          >
+            {soundEnabled ? '🔊' : '🔇'}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-secondary btn-xs ${
+              showEvalInGame ? 'is-toggled' : ''
+            }`}
+            onClick={onToggleShowEval}
+            title={showEvalInGame ? t('common.evalOn') : t('common.evalOff')}
+            aria-pressed={showEvalInGame}
+          >
+            Eval
+          </button>
+          <button
+            type="button"
             className="btn btn-secondary btn-xs theme-trigger-btn"
             onClick={onOpenTheme}
             title={t('theme.dialogTitle')}
@@ -172,6 +216,28 @@ export function HomeHub({
                   onClick={() => onChangeSideChoice(opt.value)}
                 >
                   {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
+
+            <div
+              className="time-control-row"
+              role="group"
+              aria-label={t('time.label')}
+            >
+              {TIME_CONTROLS.map((tc) => (
+                <button
+                  key={tc.id}
+                  type="button"
+                  className={`time-pill ${
+                    timeControlId === tc.id ? 'is-selected' : ''
+                  }`}
+                  onClick={() => onChangeTimeControl(tc.id)}
+                  title={
+                    tc.id === 'unlimited' ? t('time.unlimited') : tc.label
+                  }
+                >
+                  {tc.label}
                 </button>
               ))}
             </div>
@@ -224,16 +290,35 @@ export function HomeHub({
             </button>
             <button
               type="button"
+              className={`hub-stack-btn ${lanConnected ? 'is-resume' : ''}`}
+              onClick={onOpenLan}
+            >
+              <span>{t('home.lanPlay')}</span>
+              <span className="hub-stack-meta">
+                {lanConnected ? t('lan.statusConnected') : t('home.lanPlayMeta')}
+              </span>
+            </button>
+            <button
+              type="button"
               className="hub-stack-btn"
               onClick={() => onOpenAnalysis()}
             >
               <span>{t('home.analysis')}</span>
               <span className="hub-stack-meta">Stockfish 19</span>
             </button>
+            <button
+              type="button"
+              className="hub-stack-btn"
+              onClick={onOpenChessComImport}
+            >
+              <span>{t('home.chessCom')}</span>
+              <span className="hub-stack-meta">{t('home.chessComMeta')}</span>
+            </button>
           </div>
         </div>
 
-        <article className="hub-mode-card">
+        <div className="hub-mode-cards-row">
+          <article className="hub-mode-card">
           <MiniBoardPreview
             fen={hasActiveGame ? activeFen : DEFAULT_POSITION}
             orientation={activeBoardOrientation}
@@ -301,7 +386,8 @@ export function HomeHub({
               latestSavedGame
                 ? onOpenAnalysis(
                     latestSavedGame.moves,
-                    latestSavedGame.playerColor
+                    latestSavedGame.playerColor,
+                    latestSavedGame.initialFen
                   )
                 : onOpenAnalysis()
             }
@@ -309,6 +395,7 @@ export function HomeHub({
             {t('home.reviewGame')}
           </button>
         </article>
+        </div>
       </section>
 
       <section className="hub-lower-grid">
@@ -412,7 +499,13 @@ export function HomeHub({
                   <button
                     type="button"
                     className="btn btn-secondary btn-xs"
-                    onClick={() => onOpenAnalysis(item.moves, item.playerColor)}
+                    onClick={() =>
+                      onOpenAnalysis(
+                        item.moves,
+                        item.playerColor,
+                        item.initialFen
+                      )
+                    }
                   >
                     {t('home.reviewBtn')}
                   </button>

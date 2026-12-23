@@ -14,13 +14,22 @@ interface GameControlsProps {
   botBattleSpeed: BotBattleSpeed;
   bestLine: string[];
   canUndo: boolean;
+  canResign?: boolean;
+  lanOpponentName?: string;
+  lanConnected?: boolean;
+  lanLatencyMs?: number | null;
+  lanCanOfferDraw?: boolean;
+  lanOutgoingDrawOffer?: boolean;
+  lanOutgoingRematchOffer?: boolean;
+  onOfferDraw?: () => void;
+  onDisconnectLan?: () => void;
   onUndo: () => void;
+  onResign?: () => void;
   onToggleBattlePause: () => void;
   onCycleBattleSpeed: () => void;
   onFlipBoard: () => void;
   onRematch: () => void;
   onChangeOpponent: () => void;
-  onOpenTheme: () => void;
 }
 
 function getSpeedLabel(speed: BotBattleSpeed): string {
@@ -38,13 +47,22 @@ export function GameControls({
   botBattleSpeed,
   bestLine,
   canUndo,
+  canResign = false,
+  lanOpponentName,
+  lanConnected = false,
+  lanLatencyMs = null,
+  lanCanOfferDraw = false,
+  lanOutgoingDrawOffer = false,
+  lanOutgoingRematchOffer = false,
+  onOfferDraw,
+  onDisconnectLan,
   onUndo,
+  onResign,
   onToggleBattlePause,
   onCycleBattleSpeed,
   onFlipBoard,
   onRematch,
   onChangeOpponent,
-  onOpenTheme,
 }: GameControlsProps) {
   const { locale, t } = useI18n();
   const activeLoc = localizeBot(activeBot, locale);
@@ -108,6 +126,30 @@ export function GameControls({
         </div>
       )}
 
+      {gameMode === 'lan' && (
+        <div className="mode-summary-block">
+          <div className="lan-summary-head">
+            <h2 className="panel-title">{t('lan.modeTitle')}</h2>
+            <span className="lan-summary-status">
+              <span
+                className={`lan-dot ${
+                  lanConnected ? 'is-online' : 'is-offline'
+                }`}
+                aria-hidden="true"
+              />
+              {lanConnected
+                ? lanLatencyMs !== null
+                  ? t('lan.ping', { ms: lanLatencyMs })
+                  : t('lan.statusConnected')
+                : t('lan.statusDisconnected')}
+            </span>
+          </div>
+          <p className="opponent-bio">
+            {t('lan.modeDesc', { name: lanOpponentName || 'Opponent' })}
+          </p>
+        </div>
+      )}
+
       {gameMode === 'analysis' && (
         <div className="mode-summary-block">
           <h2 className="panel-title">{t('play.analysisTitle')}</h2>
@@ -120,7 +162,13 @@ export function GameControls({
       )}
 
       <div className="controls-actions">
-        <div className="controls-secondary-row">
+        <div
+          className={
+            gameMode !== 'bot-vs-bot' && canResign && onResign
+              ? 'controls-triple-row'
+              : 'controls-secondary-row'
+          }
+        >
           {gameMode === 'bot-vs-bot' ? (
             <>
               <button
@@ -137,6 +185,34 @@ export function GameControls({
               >
                 {t('common.speed')}: {getSpeedLabel(botBattleSpeed)}
               </button>
+            </>
+          ) : gameMode === 'lan' ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onOfferDraw}
+                disabled={!lanCanOfferDraw || lanOutgoingDrawOffer}
+              >
+                {lanOutgoingDrawOffer ? '…' : t('common.drawOffer')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onFlipBoard}
+              >
+                {t('common.flip')}
+              </button>
+              {canResign && onResign && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-danger-ghost"
+                  onClick={onResign}
+                  title={t('common.resign')}
+                >
+                  {t('common.resign')}
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -155,6 +231,16 @@ export function GameControls({
               >
                 {t('common.flip')}
               </button>
+              {canResign && onResign && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-danger-ghost"
+                  onClick={onResign}
+                  title={t('common.resign')}
+                >
+                  {t('common.resign')}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -164,30 +250,32 @@ export function GameControls({
             type="button"
             className="btn btn-primary"
             onClick={onRematch}
+            disabled={gameMode === 'lan' && (!lanConnected || lanOutgoingRematchOffer)}
           >
-            {gameMode === 'analysis' ? t('common.clearBoard') : t('common.rematch')}
+            {gameMode === 'analysis'
+              ? t('common.clearBoard')
+              : gameMode === 'lan' && lanOutgoingRematchOffer
+                ? '…'
+                : t('common.rematch')}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={onChangeOpponent}
+            onClick={
+              gameMode === 'lan' && onDisconnectLan
+                ? onDisconnectLan
+                : onChangeOpponent
+            }
           >
-            {gameMode === 'bot-vs-bot'
-              ? t('play.changeBattle')
-              : gameMode === 'bot'
-                ? t('play.changeBot')
-                : t('play.chooseBot')}
+            {gameMode === 'lan'
+              ? t('common.disconnect')
+              : gameMode === 'bot-vs-bot'
+                ? t('play.changeBattle')
+                : gameMode === 'bot'
+                  ? t('play.changeBot')
+                  : t('play.chooseBot')}
           </button>
         </div>
-
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm btn-full theme-trigger-btn"
-          onClick={onOpenTheme}
-        >
-          <span className="theme-btn-swatch" aria-hidden="true" />
-          <span>{t('theme.dialogTitle')}</span>
-        </button>
       </div>
     </section>
   );

@@ -8,6 +8,7 @@ interface MoveHistoryProps {
   pgn: string;
   hidePlaybackBar?: boolean;
   moveBadges?: Map<number, { symbol: string; color: string }>;
+  openingLabel?: string | null;
   onSelectPly: (index: number) => void;
   onStepBack: () => void;
   onStepForward: () => void;
@@ -27,6 +28,7 @@ export function MoveHistory({
   pgn,
   hidePlaybackBar = false,
   moveBadges,
+  openingLabel = null,
   onSelectPly,
   onStepBack,
   onStepForward,
@@ -119,6 +121,13 @@ export function MoveHistory({
           {copied ? t('history.copied') : 'PGN'}
         </button>
       </header>
+
+      {openingLabel && (
+        <div className="opening-bar" title={openingLabel}>
+          <span className="opening-bar-label">{t('history.openingLabel')}:</span>{' '}
+          <span className="opening-bar-name">{openingLabel}</span>
+        </div>
+      )}
 
       {!hidePlaybackBar && (
         <div className="playback-bar" role="toolbar" aria-label={t('history.navAria')}>

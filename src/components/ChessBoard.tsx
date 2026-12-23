@@ -13,6 +13,16 @@ import {
   squareToGridPos,
   type BoardTransitionAnim,
 } from './boardAnimation';
+import {
+  ANNOTATION_COLORS,
+  computeArrowGeometry,
+  pickAnnotationColor,
+  togglePlanArrow,
+  togglePlanHighlight,
+  type AnnotationColor,
+  type PlanArrow,
+  type PlanHighlight,
+} from './boardAnnotations';
 import { PieceIcon } from './ChessPieces';
 
 interface ChessBoardProps {
@@ -51,6 +61,54 @@ interface DragState {
   hoverSquare: Square | null;
 }
 
+function renderHighlightRing(
+  square: Square,
+  orientation: PlayerColor,
+  hex: string,
+  opacity: number,
+  key?: string
+) {
+  const pos = squareToGridPos(square, orientation);
+  return (
+    <circle
+      key={key}
+      cx={(pos.col + 0.5) * 100}
+      cy={(pos.row + 0.5) * 100}
+      r={43}
+      fill="none"
+      stroke={hex}
+      strokeWidth="7.5"
+      opacity={opacity}
+    />
+  );
+}
+
+function renderArrowShape(
+  from: Square,
+  to: Square,
+  orientation: PlayerColor,
+  hex: string,
+  opacity: number,
+  key?: string
+) {
+  const geom = computeArrowGeometry(from, to, orientation);
+  if (!geom) return null;
+  return (
+    <g key={key} opacity={opacity}>
+      <circle cx={geom.startX} cy={geom.startY} r={9} fill={hex} />
+      <path
+        d={geom.shaftPath}
+        fill="none"
+        stroke={hex}
+        strokeWidth={18}
+        strokeLinejoin="round"
+        strokeLinecap="butt"
+      />
+      <polygon points={geom.headPoints} fill={hex} />
+    </g>
+  );
+}
+
 export function ChessBoard({
   fen,
   viewIndex,
@@ -68,6 +126,13 @@ export function ChessBoard({
 }: ChessBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [planArrows, setPlanArrows] = useState<PlanArrow[]>([]);
+  const [planHighlights, setPlanHighlights] = useState<PlanHighlight[]>([]);
+  const [arrowDraw, setArrowDraw] = useState<{
+    from: Square;
+    hoverSquare: Square | null;
+    color: AnnotationColor;
+  } | null>(null);
   const [activeAnim, setActiveAnim] = useState<BoardTransitionAnim | null>(
     null
   );
@@ -89,6 +154,13 @@ export function ChessBoard({
     setSelectedSquare(null);
     setDragState(null);
   }, [fen, canInteract]);
+
+  // Clear user planning arrows and square highlights whenever position changes
+  useEffect(() => {
+    setPlanArrows([]);
+    setPlanHighlights([]);
+    setArrowDraw(null);
+  }, [fen]);
 
   // Detect 1-ply board transitions synchronously before paint to avoid teleport flicker
   useLayoutEffect(() => {
@@ -393,6 +465,62 @@ export function ChessBoard({
     };
   }, [dragState, getSquareFromCoords, onMove]);
 
+  // Global pointer move / up listeners during right-click arrow drawing
+  useEffect(() => {
+    if (!arrowDraw) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const hoverSquare = getSquareFromCoords(e.clientX, e.clientY);
+      setArrowDraw((prev) =>
+        prev && prev.hoverSquare !== hoverSquare
+          ? { ...prev, hoverSquare }
+          : prev
+      );
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (e.type === 'pointerup' && e.button !== 2) return;
+      if (e.type === 'pointerup') {
+        const targetSquare = getSquareFromCoords(e.clientX, e.clientY);
+        if (targetSquare) {
+          if (targetSquare === arrowDraw.from) {
+            setPlanHighlights((prev) =>
+              togglePlanHighlight(prev, {
+                square: targetSquare,
+                color: arrowDraw.color,
+              })
+            );
+          } else {
+            setPlanArrows((prev) =>
+              togglePlanArrow(prev, {
+                from: arrowDraw.from,
+                to: targetSquare,
+                color: arrowDraw.color,
+              })
+            );
+          }
+        }
+      }
+      setArrowDraw(null);
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('contextmenu', handleContextMenu);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('contextmenu', handleContextMenu);
+    };
+  }, [arrowDraw, getSquareFromCoords]);
+
   return (
     <div className="board-container">
       <div
@@ -400,6 +528,7 @@ export function ChessBoard({
         className={`chess-board ${canInteract ? 'is-interactive' : 'is-locked'}`}
         role="grid"
         aria-label="Шахматная доска"
+        onContextMenu={(e) => e.preventDefault()}
       >
         {orderedSquares.map((sq) => {
           const isSelected = selectedSquare === sq.square;
@@ -445,6 +574,21 @@ export function ChessBoard({
                 handleKeyboardSquareActivate(sq.square);
               }}
               onPointerDown={(e) => {
+                // RMB starts planning arrow / square highlight even when locked or bot thinking
+                if (e.button === 2) {
+                  e.preventDefault();
+                  setArrowDraw({
+                    from: sq.square,
+                    hoverSquare: sq.square,
+                    color: pickAnnotationColor(e),
+                  });
+                  return;
+                }
+
+                // LMB / touch clears any planning annotations
+                if (planArrows.length > 0) setPlanArrows([]);
+                if (planHighlights.length > 0) setPlanHighlights([]);
+
                 if (!canInteract) return;
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
 
@@ -506,53 +650,66 @@ export function ChessBoard({
           );
         })}
 
-        {bestMoveArrow && (() => {
-          const fromPos = squareToGridPos(bestMoveArrow.from, orientation);
-          const toPos = squareToGridPos(bestMoveArrow.to, orientation);
-          const x1 = (fromPos.col + 0.5) * 100;
-          const y1 = (fromPos.row + 0.5) * 100;
-          const x2 = (toPos.col + 0.5) * 100;
-          const y2 = (toPos.row + 0.5) * 100;
-          const dx = x2 - x1;
-          const dy = y2 - y1;
-          const len = Math.hypot(dx, dy) || 1;
-          const endX = x2 - (dx / len) * 20;
-          const endY = y2 - (dy / len) * 20;
-          const startX = x1 + (dx / len) * 14;
-          const startY = y1 + (dy / len) * 14;
+        {(bestMoveArrow ||
+          planArrows.length > 0 ||
+          planHighlights.length > 0 ||
+          arrowDraw !== null) && (
+          <svg
+            viewBox="0 0 800 800"
+            className="board-arrow-layer"
+            aria-hidden="true"
+          >
+            {planHighlights.map((hl) =>
+              renderHighlightRing(
+                hl.square,
+                orientation,
+                ANNOTATION_COLORS[hl.color],
+                0.82,
+                `hl-${hl.square}`
+              )
+            )}
 
-          return (
-            <svg
-              viewBox="0 0 800 800"
-              className="board-arrow-layer"
-              aria-hidden="true"
-            >
-              <defs>
-                <marker
-                  id="best-move-arrowhead"
-                  markerWidth="4.2"
-                  markerHeight="4.2"
-                  refX="2.1"
-                  refY="2.1"
-                  orient="auto"
-                >
-                  <polygon points="0 0, 4.2 2.1, 0 4.2" fill="#7fa650" />
-                </marker>
-              </defs>
-              <line
-                x1={startX}
-                y1={startY}
-                x2={endX}
-                y2={endY}
-                stroke="#7fa650"
-                strokeOpacity="0.86"
-                strokeWidth="16"
-                strokeLinecap="round"
-                markerEnd="url(#best-move-arrowhead)"
-              />
-            </svg>
-          );
-        })()}
+            {arrowDraw &&
+              arrowDraw.hoverSquare === arrowDraw.from &&
+              renderHighlightRing(
+                arrowDraw.from,
+                orientation,
+                ANNOTATION_COLORS[arrowDraw.color],
+                0.45
+              )}
+
+            {bestMoveArrow &&
+              renderArrowShape(
+                bestMoveArrow.from,
+                bestMoveArrow.to,
+                orientation,
+                '#7fa650',
+                0.86
+              )}
+
+            {planArrows.map((arrow) =>
+              renderArrowShape(
+                arrow.from,
+                arrow.to,
+                orientation,
+                ANNOTATION_COLORS[arrow.color],
+                0.82,
+                `arrow-${arrow.from}-${arrow.to}`
+              )
+            )}
+
+            {arrowDraw &&
+              arrowDraw.hoverSquare &&
+              arrowDraw.hoverSquare !== arrowDraw.from &&
+              renderArrowShape(
+                arrowDraw.from,
+                arrowDraw.hoverSquare,
+                orientation,
+                ANNOTATION_COLORS[arrowDraw.color],
+                0.55
+              )}
+          </svg>
+        )}
 
         {activeAnim && (
           <div className="animation-layer" aria-hidden="true">

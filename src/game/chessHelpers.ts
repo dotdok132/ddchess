@@ -6,6 +6,7 @@ import type {
   MoveRecord,
   PieceType,
   PlayerColor,
+  PromotionPiece,
 } from './types';
 
 export { DEFAULT_POSITION };
@@ -29,8 +30,11 @@ const STARTING_COUNTS: Record<Exclude<PieceType, 'k'>, number> = {
 
 const CAPTURE_ORDER: Exclude<PieceType, 'k'>[] = ['q', 'r', 'b', 'n', 'p'];
 
-export function createChessFromMoves(moves: MoveRecord[]): Chess {
-  const chess = new Chess();
+export function createChessFromMoves(
+  moves: MoveRecord[],
+  initialFen: string = DEFAULT_POSITION
+): Chess {
+  const chess = new Chess(initialFen);
   for (const move of moves) {
     chess.move({
       from: move.from,
@@ -223,6 +227,9 @@ export function getTerminalEval(statusInfo: GameStatusInfo): EvalScore | null {
       isTerminal: true,
     };
   }
+  if (statusInfo.status === 'resigned' || statusInfo.status === 'timeout') {
+    return null;
+  }
   if (statusInfo.status !== 'playing') {
     return {
       type: 'cp',
@@ -240,7 +247,8 @@ export function buildPgn(
   statusInfo: GameStatusInfo,
   botName = 'Stockfish',
   whiteLabelOverride?: string,
-  blackLabelOverride?: string
+  blackLabelOverride?: string,
+  initialFen: string = DEFAULT_POSITION
 ): string {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
   const whiteName =
@@ -249,7 +257,11 @@ export function buildPgn(
     blackLabelOverride ?? (playerColor === 'b' ? 'Игрок' : `${botName} (${elo})`);
 
   let result = '*';
-  if (statusInfo.status === 'checkmate') {
+  if (
+    statusInfo.status === 'checkmate' ||
+    statusInfo.status === 'resigned' ||
+    statusInfo.status === 'timeout'
+  ) {
     result = statusInfo.winner === 'w' ? '1-0' : '0-1';
   } else if (statusInfo.status !== 'playing') {
     result = '1/2-1/2';
@@ -263,6 +275,11 @@ export function buildPgn(
     `[Black "${blackName}"]`,
     `[Result "${result}"]`,
   ];
+
+  if (initialFen !== DEFAULT_POSITION) {
+    headers.push('[SetUp "1"]');
+    headers.push(`[FEN "${initialFen}"]`);
+  }
 
   const moveTokens: string[] = [];
   for (let i = 0; i < moves.length; i += 2) {
@@ -281,6 +298,114 @@ export function buildPgn(
   }
 
   return `${headers.join('\n')}\n\n${moveTokens.join(' ').trim() || '*'}`;
+}
+
+export interface ImportedGameHeaders {
+  white?: string;
+  black?: string;
+  whiteElo?: number;
+  blackElo?: number;
+}
+
+export type ParseImportedGameResult =
+  | {
+      ok: true;
+      initialFen: string;
+      moves: MoveRecord[];
+      headers?: ImportedGameHeaders;
+    }
+  | { ok: false; error: 'empty' | 'invalid' };
+
+function parsePositiveElo(raw?: string): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '?') return undefined;
+  const value = Number(trimmed);
+  if (!Number.isInteger(value) || value <= 0) return undefined;
+  return value;
+}
+
+function cleanHeaderName(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '?') return undefined;
+  return trimmed;
+}
+
+export function parseImportedGame(input: string): ParseImportedGameResult {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'empty' };
+  }
+
+  // First try parsing as a raw FEN string
+  try {
+    const fenChess = new Chess(trimmed);
+    return {
+      ok: true,
+      initialFen: fenChess.fen(),
+      moves: [],
+    };
+  } catch {
+    // Not a bare FEN; fall through to PGN parsing
+  }
+
+  try {
+    const pgnChess = new Chess();
+    pgnChess.loadPgn(trimmed);
+    const headers = pgnChess.getHeaders();
+    const startFen = headers.FEN ? new Chess(headers.FEN).fen() : DEFAULT_POSITION;
+    const history = pgnChess.history({ verbose: true });
+
+    const replay = new Chess(startFen);
+    const moves: MoveRecord[] = [];
+    for (let i = 0; i < history.length; i++) {
+      const h = history[i];
+      const res = replay.move({
+        from: h.from,
+        to: h.to,
+        promotion: h.promotion as PromotionPiece | undefined,
+      });
+      if (!res) {
+        return { ok: false, error: 'invalid' };
+      }
+      moves.push({
+        ply: i + 1,
+        san: res.san,
+        uci: `${res.from}${res.to}${res.promotion ?? ''}`,
+        from: res.from,
+        to: res.to,
+        color: res.color,
+        piece: res.piece,
+        captured: res.captured,
+        promotion: res.promotion as PromotionPiece | undefined,
+        fenAfter: replay.fen(),
+      });
+    }
+
+    const white = cleanHeaderName(headers.White);
+    const black = cleanHeaderName(headers.Black);
+    const whiteElo = parsePositiveElo(headers.WhiteElo);
+    const blackElo = parsePositiveElo(headers.BlackElo);
+    const importedHeaders: ImportedGameHeaders | undefined =
+      white || black || whiteElo !== undefined || blackElo !== undefined
+        ? {
+            ...(white ? { white } : {}),
+            ...(black ? { black } : {}),
+            ...(whiteElo !== undefined ? { whiteElo } : {}),
+            ...(blackElo !== undefined ? { blackElo } : {}),
+          }
+        : undefined;
+
+    return {
+      ok: true,
+      initialFen: startFen,
+      moves,
+      ...(importedHeaders ? { headers: importedHeaders } : {}),
+    };
+  } catch {
+    return { ok: false, error: 'invalid' };
+  }
 }
 
 export function isPromotionMove(

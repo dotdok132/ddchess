@@ -10,6 +10,11 @@ import {
 } from '../engine/bots';
 import type { BotBattleSpeed } from '../engine/botPersonality';
 import { MAX_ELO, MIN_ELO } from '../engine/eloConfig';
+import {
+  countDefeatedBots,
+  type BotProgressMap,
+} from '../game/botProgress';
+import { TIME_CONTROLS, type TimeControlId } from '../game/timeControl';
 import type { GameStatusInfo, PlayerColor, SideChoice } from '../game/types';
 import { useI18n } from '../i18n/I18nContext';
 import {
@@ -40,7 +45,9 @@ interface MainMenuProps {
   selectedWhiteBot: BotProfile;
   selectedBlackBot: BotProfile;
   sideChoice: SideChoice;
+  timeControlId: TimeControlId;
   battleSpeed: BotBattleSpeed;
+  botProgress: BotProgressMap;
   engineReady: boolean;
   engineError: string | null;
   canResume: boolean;
@@ -55,6 +62,7 @@ interface MainMenuProps {
   onSwapBattleBots: () => void;
   onChangeCustomElo: (elo: number) => void;
   onChangeSideChoice: (side: SideChoice) => void;
+  onChangeTimeControl: (tc: TimeControlId) => void;
   onChangeBattleSpeed: (speed: BotBattleSpeed) => void;
   onStartGame: () => void;
   onStartBotVsBot: () => void;
@@ -76,7 +84,9 @@ export function MainMenu({
   selectedWhiteBot,
   selectedBlackBot,
   sideChoice,
+  timeControlId,
   battleSpeed,
+  botProgress,
   canResume,
   previewFen,
   activeBot,
@@ -87,6 +97,7 @@ export function MainMenu({
   onSwapBattleBots,
   onChangeCustomElo,
   onChangeSideChoice,
+  onChangeTimeControl,
   onChangeBattleSpeed,
   onStartGame,
   onStartBotVsBot,
@@ -201,6 +212,14 @@ export function MainMenu({
 
   const topStageBot = isBattle ? selectedBlackBot : selectedBot;
   const topStageLoc = isBattle ? blackLoc : selectedLoc;
+  const defeatedCount = useMemo(
+    () =>
+      countDefeatedBots(
+        botProgress,
+        BOT_ROSTER.map((b) => b.id)
+      ),
+    [botProgress]
+  );
 
   return (
     <div className="bots-workspace">
@@ -298,6 +317,15 @@ export function MainMenu({
             </div>
           </div>
           <div className="bots-header-actions">
+            <span
+              className="bots-progress-pill"
+              title={t('bots.defeatedCount', {
+                count: defeatedCount,
+                total: BOT_ROSTER.length,
+              })}
+            >
+              👑 {defeatedCount}/{BOT_ROSTER.length}
+            </span>
             <button
               type="button"
               className="btn btn-secondary btn-xs theme-trigger-btn"
@@ -414,6 +442,7 @@ export function MainMenu({
             {featuredBots.map((bot) => {
               const isSelected = activeSelectionId === bot.id;
               const botLoc = localizeBot(bot, locale);
+              const isDefeated = (botProgress[bot.id]?.wins ?? 0) > 0;
               return (
                 <button
                   key={bot.id}
@@ -424,6 +453,15 @@ export function MainMenu({
                   onClick={() => handleSelectBot(bot)}
                   title={`${botLoc.name} (${bot.elo})`}
                 >
+                  {isDefeated && (
+                    <span
+                      className="bot-crown-badge"
+                      title={t('bots.defeatedBadge')}
+                      aria-label={t('bots.defeatedBadge')}
+                    >
+                      👑
+                    </span>
+                  )}
                   <BotAvatar
                     avatar={bot.avatar}
                     className="featured-bot-avatar"
@@ -478,6 +516,7 @@ export function MainMenu({
                       {botsInTier.map((bot) => {
                         const isSelected = activeSelectionId === bot.id;
                         const botLoc = localizeBot(bot, locale);
+                        const isDefeated = (botProgress[bot.id]?.wins ?? 0) > 0;
                         return (
                           <button
                             key={bot.id}
@@ -492,7 +531,18 @@ export function MainMenu({
                               className="bot-row-avatar"
                             />
                             <div className="bot-row-info">
-                              <span className="bot-row-name">{botLoc.name}</span>
+                              <span className="bot-row-name">
+                                {botLoc.name}
+                                {isDefeated && (
+                                  <span
+                                    className="bot-row-crown"
+                                    title={t('bots.defeatedBadge')}
+                                  >
+                                    {' '}
+                                    👑
+                                  </span>
+                                )}
+                              </span>
                               <span className="bot-row-bio">
                                 {botLoc.styleName} · {botLoc.bio}
                               </span>
@@ -599,6 +649,28 @@ export function MainMenu({
                 </div>
               </div>
 
+              <div
+                className="time-control-row"
+                role="group"
+                aria-label={t('time.label')}
+              >
+                {TIME_CONTROLS.map((tc) => (
+                  <button
+                    key={tc.id}
+                    type="button"
+                    className={`time-pill ${
+                      timeControlId === tc.id ? 'is-selected' : ''
+                    }`}
+                    onClick={() => onChangeTimeControl(tc.id)}
+                    title={
+                      tc.id === 'unlimited' ? t('time.unlimited') : tc.label
+                    }
+                  >
+                    {tc.label}
+                  </button>
+                ))}
+              </div>
+
               <button
                 type="button"
                 className="btn btn-primary btn-full bots-play-cta"
@@ -631,6 +703,28 @@ export function MainMenu({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div
+                className="time-control-row"
+                role="group"
+                aria-label={t('time.label')}
+              >
+                {TIME_CONTROLS.map((tc) => (
+                  <button
+                    key={tc.id}
+                    type="button"
+                    className={`time-pill ${
+                      timeControlId === tc.id ? 'is-selected' : ''
+                    }`}
+                    onClick={() => onChangeTimeControl(tc.id)}
+                    title={
+                      tc.id === 'unlimited' ? t('time.unlimited') : tc.label
+                    }
+                  >
+                    {tc.label}
+                  </button>
+                ))}
               </div>
 
               <button

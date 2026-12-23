@@ -1,4 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { PIXEL_GRIDS, PieceIcon } from '../components/ChessPieces';
+import type { PieceType, PlayerColor } from '../game/types';
 import { LOCALES } from '../i18n/types';
 import {
   BOARD_THEMES,
@@ -11,6 +15,8 @@ import {
 } from '../theme/themes';
 
 const ALL_LOCALES = LOCALES.map((l) => l.code);
+const PIECE_TYPES: readonly PieceType[] = ['p', 'r', 'n', 'b', 'q', 'k'];
+const PLAYER_COLORS: readonly PlayerColor[] = ['w', 'b'];
 
 describe('board themes and piece styles', () => {
   it('defines 10 unique board themes with valid colors and all 4 locales', () => {
@@ -62,5 +68,42 @@ describe('board themes and piece styles', () => {
   it('falls back to default board theme and piece style on unknown IDs', () => {
     expect(getBoardTheme('unknown').id).toBe(DEFAULT_BOARD_THEME);
     expect(getPieceStyle('unknown').id).toBe(DEFAULT_PIECE_STYLE);
+  });
+
+  it('defines valid 16x16 pixel grids where pawn is shorter than king', () => {
+    const validChars = new Set(['.', '#', 'F', 'H', 'S', 'A', 'C']);
+
+    for (const type of PIECE_TYPES) {
+      const grid = PIXEL_GRIDS[type];
+      expect(grid.length).toBe(16);
+      for (const row of grid) {
+        expect(row.length).toBe(16);
+        for (const ch of row) {
+          expect(validChars.has(ch)).toBe(true);
+        }
+      }
+    }
+
+    const firstSolidRow = (type: PieceType) =>
+      PIXEL_GRIDS[type].findIndex((row) => row.includes('#'));
+    expect(firstSolidRow('p')).toBeGreaterThan(firstSolidRow('k'));
+  });
+
+  it('renders valid SVG markup for all 8 piece styles, 6 piece types, and both colors', () => {
+    for (const style of PIECE_STYLES) {
+      for (const type of PIECE_TYPES) {
+        for (const color of PLAYER_COLORS) {
+          const markup = renderToStaticMarkup(
+            createElement(PieceIcon, {
+              pieceStyle: style.id,
+              type,
+              color,
+            })
+          );
+          expect(markup).toMatch(/^<svg[\s>]/);
+          expect(markup).toMatch(/<(path|circle|rect|polygon)[\s/]/);
+        }
+      }
+    }
   });
 });

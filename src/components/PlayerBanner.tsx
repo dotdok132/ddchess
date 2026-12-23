@@ -1,4 +1,5 @@
 import type { BotAvatarId } from '../engine/bots';
+import { formatClockMs } from '../game/timeControl';
 import type { PieceType, PlayerColor } from '../game/types';
 import { useI18n } from '../i18n/I18nContext';
 import { BotAvatar } from './BotAvatar';
@@ -14,6 +15,8 @@ interface PlayerBannerProps {
   isThinking?: boolean;
   capturedPieces: PieceType[];
   materialAdvantage: number;
+  clockMs?: number | null;
+  clockActive?: boolean;
 }
 
 export function PlayerBanner({
@@ -26,6 +29,8 @@ export function PlayerBanner({
   isThinking = false,
   capturedPieces,
   materialAdvantage,
+  clockMs = null,
+  clockActive = false,
 }: PlayerBannerProps) {
   const { t } = useI18n();
   const capturedColor: PlayerColor = color === 'w' ? 'b' : 'w';
@@ -44,7 +49,7 @@ export function PlayerBanner({
         <div className="player-meta">
           <div className="player-name-row">
             <span className="player-name">{name}</span>
-            {isBot && elo !== undefined && (
+            {elo !== undefined && (
               <span className="elo-inline">({elo})</span>
             )}
             {isThinking && (
@@ -70,10 +75,26 @@ export function PlayerBanner({
           )}
         </div>
       </div>
-      <span
-        className={`turn-dot ${isTurn ? 'active' : ''}`}
-        aria-label={isTurn ? t('common.turn') : undefined}
-      />
+      {clockMs !== null && clockMs !== undefined ? (
+        <span
+          className={[
+            'player-clock',
+            clockActive ? 'is-active' : '',
+            clockMs > 0 && clockMs <= 20_000 ? 'is-low' : '',
+            clockMs <= 0 ? 'is-flagged' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          aria-live="off"
+        >
+          {formatClockMs(clockMs)}
+        </span>
+      ) : (
+        <span
+          className={`turn-dot ${isTurn ? 'active' : ''}`}
+          aria-label={isTurn ? t('common.turn') : undefined}
+        />
+      )}
     </div>
   );
 }

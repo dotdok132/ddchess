@@ -154,7 +154,8 @@ function emptyCounts(): Record<MoveClassification, number> {
 export function buildGameReviewReport(
   moves: MoveRecord[],
   positionAnalyses: PositionAnalysis[],
-  locale: Locale = 'ru'
+  locale: Locale = 'ru',
+  initialFen: string = DEFAULT_POSITION
 ): GameReviewReport {
   if (positionAnalyses.length < moves.length + 1) {
     throw new Error(
@@ -178,7 +179,7 @@ export function buildGameReviewReport(
 
   for (let i = 0; i < moves.length; i++) {
     const move = moves[i];
-    const fenBefore = i === 0 ? DEFAULT_POSITION : moves[i - 1].fenAfter;
+    const fenBefore = i === 0 ? initialFen : moves[i - 1].fenAfter;
     const before = positionAnalyses[i];
     const after = positionAnalyses[i + 1];
 

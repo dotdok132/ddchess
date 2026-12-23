@@ -6,6 +6,7 @@ import {
   savePuzzleSolved,
   type PuzzleProgress,
 } from '../game/puzzles';
+import { classifyMoveSound, playChessSound } from '../game/soundEffects';
 import type { MoveRecord, PlayerColor, PromotionPiece } from '../game/types';
 import { useI18n } from '../i18n/I18nContext';
 import { localizePuzzle } from '../i18n/translations';
@@ -13,11 +14,13 @@ import { ChessBoard } from './ChessBoard';
 
 interface PuzzleTrainerProps {
   progress: PuzzleProgress;
+  soundEnabled?: boolean;
   onProgressChange: (next: PuzzleProgress) => void;
 }
 
 export function PuzzleTrainer({
   progress,
+  soundEnabled = true,
   onProgressChange,
 }: PuzzleTrainerProps) {
   const { locale, t } = useI18n();
@@ -79,26 +82,29 @@ export function PuzzleTrainer({
         const res = chess.move({ from, to, promotion });
         if (!res) return;
 
-        setMoves((prev) => [
-          ...prev,
-          {
-            ply: prev.length + 1,
-            san: res.san,
-            uci: replyUci,
-            from: res.from,
-            to: res.to,
-            color: res.color,
-            piece: res.piece,
-            captured: res.captured,
-            promotion: res.promotion as PromotionPiece | undefined,
-            fenAfter: chess.fen(),
-          },
-        ]);
+        const record: MoveRecord = {
+          ply: moves.length + 1,
+          san: res.san,
+          uci: replyUci,
+          from: res.from,
+          to: res.to,
+          color: res.color,
+          piece: res.piece,
+          captured: res.captured,
+          promotion: res.promotion as PromotionPiece | undefined,
+          fenAfter: chess.fen(),
+        };
+        playChessSound(
+          classifyMoveSound(record, analyzePositionStatus(chess)),
+          soundEnabled
+        );
+
+        setMoves((prev) => [...prev, record]);
         setStepIdx((s) => s + 1);
       }, 280);
       return () => clearTimeout(timer);
     }
-  }, [status, stepIdx, puzzle.solution, currentFen]);
+  }, [status, stepIdx, puzzle.solution, currentFen, moves.length, soundEnabled]);
 
   const handlePuzzleMove = useCallback(
     (from: Square, to: Square): boolean => {
@@ -113,6 +119,7 @@ export function PuzzleTrainer({
 
       const playedUci = `${result.from}${result.to}${result.promotion ?? ''}`;
       if (playedUci !== expectedUci) {
+        playChessSound('illegal', soundEnabled);
         setStatus('wrong');
         return false;
       }
@@ -136,9 +143,14 @@ export function PuzzleTrainer({
       setHintSquare(null);
 
       if (nextStep >= puzzle.solution.length) {
+        playChessSound('win', soundEnabled);
         setStatus('solved');
         onProgressChange(savePuzzleSolved(puzzle.id));
       } else {
+        playChessSound(
+          classifyMoveSound(record, analyzePositionStatus(chess)),
+          soundEnabled
+        );
         setStatus('solving');
       }
 
@@ -151,6 +163,7 @@ export function PuzzleTrainer({
       puzzle.id,
       currentFen,
       moves.length,
+      soundEnabled,
       onProgressChange,
     ]
   );

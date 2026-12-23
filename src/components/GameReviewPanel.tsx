@@ -19,6 +19,8 @@ interface GameReviewPanelProps {
   bestLine?: string[];
   movesCount: number;
   viewIndex: number;
+  whiteLabel?: string;
+  blackLabel?: string;
   onStartReview: () => void;
   onCancelReview: () => void;
   onSelectPly: (ply: number) => void;
@@ -71,6 +73,8 @@ export function GameReviewPanel({
   bestLine = [],
   movesCount,
   viewIndex,
+  whiteLabel,
+  blackLabel,
   onStartReview,
   onCancelReview,
   onSelectPly,
@@ -186,13 +190,13 @@ export function GameReviewPanel({
 
       <div className="accuracy-grid">
         <div className="accuracy-card is-white">
-          <span className="accuracy-side">{t('common.white')}</span>
+          <span className="accuracy-side">{whiteLabel ?? t('common.white')}</span>
           <span className="accuracy-value">
             {report.white.accuracy.toFixed(1)}%
           </span>
         </div>
         <div className="accuracy-card is-black">
-          <span className="accuracy-side">{t('common.black')}</span>
+          <span className="accuracy-side">{blackLabel ?? t('common.black')}</span>
           <span className="accuracy-value">
             {report.black.accuracy.toFixed(1)}%
           </span>
