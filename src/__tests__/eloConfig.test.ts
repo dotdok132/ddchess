@@ -66,4 +66,37 @@ describe('eloConfig', () => {
 
     expect(highTopCount).toBeGreaterThan(lowTopCount);
   });
+
+  it('calibrates beginner depth, oversight, miss-tactic, and mercy parameters', () => {
+    const ant = getBotSearchConfig(300, 1320, 3190);
+    const frog = getBotSearchConfig(500, 1320, 3190);
+    const martin = getBotSearchConfig(700, 1320, 3190);
+    const hacker = getBotSearchConfig(1250, 1320, 3190);
+    const mid = getBotSearchConfig(1800, 1320, 3190);
+    const gm = getBotSearchConfig(3000, 1320, 3190);
+
+    expect(ant.depth).toBe(1);
+    expect(frog.depth).toBe(1);
+    expect(martin.depth).toBeGreaterThanOrEqual(ant.depth);
+    expect(hacker.depth).toBeGreaterThan(martin.depth);
+
+    expect(ant.missTacticChance).toBeGreaterThan(frog.missTacticChance);
+    expect(frog.missTacticChance).toBeGreaterThan(martin.missTacticChance);
+    expect(martin.missTacticChance).toBeGreaterThan(hacker.missTacticChance);
+    expect(hacker.missTacticChance).toBeGreaterThan(0);
+
+    expect(ant.oversightChance).toBeGreaterThan(hacker.oversightChance);
+    expect(hacker.oversightChance).toBeGreaterThan(0);
+
+    expect(ant.mercyFactor).toBeGreaterThan(frog.mercyFactor);
+    expect(frog.mercyFactor).toBeGreaterThan(hacker.mercyFactor);
+    expect(hacker.mercyFactor).toBeGreaterThan(0);
+
+    expect(mid.oversightChance).toBe(0);
+    expect(mid.missTacticChance).toBe(0);
+    expect(mid.mercyFactor).toBe(0);
+    expect(gm.oversightChance).toBe(0);
+    expect(gm.missTacticChance).toBe(0);
+    expect(gm.mercyFactor).toBe(0);
+  });
 });

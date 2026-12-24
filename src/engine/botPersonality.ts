@@ -569,13 +569,27 @@ function getPreferredPieceTypes(personality: BotPersonality): PieceType[] {
     .map(([piece]) => piece);
 }
 
+function isImmediateCheckmate(fen: string, uciMove: string): boolean {
+  try {
+    const chess = new Chess(fen);
+    const from = uciMove.slice(0, 2);
+    const to = uciMove.slice(2, 4);
+    const promotion = uciMove.length > 4 ? uciMove[4] : undefined;
+    const res = chess.move({ from, to, promotion });
+    return Boolean(res && chess.isCheckmate());
+  } catch {
+    return false;
+  }
+}
+
 export function selectStyledBotMove(
   fen: string,
   candidates: ParsedInfoLine[],
   legalUciMoves: string[],
   config: BotSearchConfig,
   personality: BotPersonality,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  engineBestMove?: string | null
 ): string {
   if (legalUciMoves.length === 0) {
     throw new Error('Cannot select bot move: no legal moves available');
@@ -603,27 +617,6 @@ export function selectStyledBotMove(
     return unique[0].pv[0];
   }
 
-  // Beginner blunder injection (still biased toward favorite piece for flavor!)
-  if (
-    config.mode === 'suboptimal-multipv' &&
-    config.randomBlunderChance > 0 &&
-    legalUciMoves.length > 1 &&
-    rng() < config.randomBlunderChance
-  ) {
-    const favPieces = getPreferredPieceTypes(personality);
-    if (favPieces.length > 0 && rng() < 0.55) {
-      const chess = new Chess(fen);
-      const favMoves = chess
-        .moves({ verbose: true })
-        .filter((m) => favPieces.includes(m.piece))
-        .map((m) => `${m.from}${m.to}${m.promotion ?? ''}`);
-      if (favMoves.length > 0) {
-        return pickRandom(favMoves, rng) ?? legalUciMoves[0];
-      }
-    }
-    return pickRandom(legalUciMoves, rng) ?? legalUciMoves[0];
-  }
-
   const scored = unique.map((item) => {
     const move = item.pv[0];
     const cp = scoreToComparableCp(item.score);
@@ -636,26 +629,141 @@ export function selectStyledBotMove(
     };
   });
 
-  if (config.mode === 'suboptimal-multipv' && config.temperature > 0) {
-    const bestEffective = Math.max(...scored.map((s) => s.effectiveScore));
-    const weights = scored.map((s) => {
-      const delta = Math.max(-2500, s.effectiveScore - bestEffective);
-      return Math.exp(delta / Math.max(1, config.temperature));
-    });
+  const bestCp = scored[0].cp;
 
-    const totalWeight = weights.reduce((acc, w) => acc + w, 0);
-    if (Number.isFinite(totalWeight) && totalWeight > 0) {
-      let threshold = rng() * totalWeight;
-      for (let i = 0; i < scored.length; i++) {
-        threshold -= weights[i];
-        if (threshold <= 0) return scored[i].move;
+  if (config.mode === 'suboptimal-multipv') {
+    const advantageScale =
+      bestCp > 150 ? Math.min(1, (bestCp - 150) / 550) : 0;
+    const mercyBoost = config.mercyFactor * advantageScale;
+    const favPieces = getPreferredPieceTypes(personality);
+
+    const pickFlavoredFromPool = (pool: string[]): string => {
+      if (favPieces.length > 0 && rng() < 0.55) {
+        const poolSet = new Set(pool);
+        const chess = new Chess(fen);
+        const favMoves = chess
+          .moves({ verbose: true })
+          .filter((m) => favPieces.includes(m.piece))
+          .map((m) => `${m.from}${m.to}${m.promotion ?? ''}`)
+          .filter((u) => poolSet.has(u));
+        if (favMoves.length > 0) {
+          return pickRandom(favMoves, rng) ?? pool[0];
+        }
+      }
+      return pickRandom(pool, rng) ?? pool[0];
+    };
+
+    // Step A: careless / flavor blunder injection
+    const effectiveBlunderChance = Math.min(
+      0.65,
+      config.randomBlunderChance + mercyBoost * 0.28
+    );
+    if (
+      effectiveBlunderChance > 0 &&
+      legalUciMoves.length > 1 &&
+      rng() < effectiveBlunderChance
+    ) {
+      const nonBest = legalUciMoves.filter((m) => m !== scored[0].move);
+      return pickFlavoredFromPool(nonBest.length > 0 ? nonBest : legalUciMoves);
+    }
+
+    // Step B: human-like oversight (non-top sloppy move)
+    const effectiveOversightChance = Math.min(
+      0.55,
+      config.oversightChance + mercyBoost * 0.3
+    );
+    if (
+      effectiveOversightChance > 0 &&
+      legalUciMoves.length > 1 &&
+      rng() < effectiveOversightChance
+    ) {
+      const topExcludeCount = config.elo < 700 ? 3 : config.elo < 1050 ? 2 : 1;
+      const topSet = new Set(scored.slice(0, topExcludeCount).map((s) => s.move));
+      const outsideTop = legalUciMoves.filter((m) => !topSet.has(m));
+      if (outsideTop.length > 0) {
+        return pickFlavoredFromPool(outsideTop);
+      }
+      if (scored.length > 1) {
+        const weakerHalf = scored
+          .slice(Math.max(1, Math.floor(scored.length / 2)))
+          .map((s) => s.move);
+        return pickFlavoredFromPool(weakerHalf);
       }
     }
-    return scored[0].move;
+
+    // Step C: missing sharp tactics / hanging captures / forced mates
+    let pool = scored;
+    if (pool.length > 1) {
+      const isSharpTactic =
+        (bestCp >= 5000 && pool[1].cp < 5000) || bestCp - pool[1].cp >= 160;
+      if (isSharpTactic) {
+        let effectiveMissChance = Math.min(
+          0.8,
+          config.missTacticChance + mercyBoost * 0.2
+        );
+        if (
+          bestCp >= 5000 &&
+          config.elo >= 850 &&
+          isImmediateCheckmate(fen, pool[0].move)
+        ) {
+          effectiveMissChance *= 0.5;
+        }
+        if (effectiveMissChance > 0 && rng() < effectiveMissChance) {
+          const nonTactic = pool.filter((s) => bestCp - s.cp > 80);
+          if (nonTactic.length > 0) {
+            pool = nonTactic;
+          }
+        }
+      }
+    }
+
+    // Step D: softmax with cpScaleCap & mercy temperature
+    if (pool.length > 1 && config.temperature > 0) {
+      const effectiveTemp = config.temperature * (1 + mercyBoost * 0.9);
+      const bestEffective = Math.max(...pool.map((s) => s.effectiveScore));
+      const weights = pool.map((s) => {
+        const delta = Math.max(-config.cpScaleCap, s.effectiveScore - bestEffective);
+        return Math.exp(delta / Math.max(1, effectiveTemp));
+      });
+
+      const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+      if (Number.isFinite(totalWeight) && totalWeight > 0) {
+        let threshold = rng() * totalWeight;
+        for (let i = 0; i < pool.length; i++) {
+          threshold -= weights[i];
+          if (threshold <= 0) return pool[i].move;
+        }
+      }
+    }
+
+    return pool[0].move;
   }
 
-  // uci-elo mode: never drop forced mates or exceed maxStyleCpLoss
-  const bestCp = scored[0].cp;
+  // uci-elo mode: respect Stockfish's UCI_LimitStrength decision when it picked a weakened move
+  if (engineBestMove && legalUciMoves.includes(engineBestMove)) {
+    const engineEntry = scored.find((s) => s.move === engineBestMove);
+    if (!engineEntry) {
+      return engineBestMove;
+    }
+    if (bestCp - engineEntry.cp > 15) {
+      const stylePool = scored.filter(
+        (s) =>
+          s.cp <= engineEntry.cp + 15 &&
+          engineEntry.cp - s.cp <= personality.maxStyleCpLoss
+      );
+      if (stylePool.length > 0) {
+        stylePool.sort((a, b) => b.effectiveScore - a.effectiveScore);
+        const topScore = stylePool[0].effectiveScore;
+        const nearTop = stylePool.filter(
+          (s) => topScore - s.effectiveScore <= 8
+        );
+        return (pickRandom(nearTop, rng) ?? stylePool[0]).move;
+      }
+      return engineBestMove;
+    }
+  }
+
+  // uci-elo fallback / top move: never drop forced mates or exceed maxStyleCpLoss
   if (bestCp >= 5000) {
     return scored[0].move;
   }

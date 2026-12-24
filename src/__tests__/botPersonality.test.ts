@@ -157,4 +157,131 @@ describe('bot personalities & bot-vs-bot helpers', () => {
     expect(pgn).toContain('[White "Михаил Таль (1900)"]');
     expect(pgn).toContain('[Black "Бобби Фишер (2300)"]');
   });
+
+  it('makes beginner bots miss crushing tactics far more often than strong bots', () => {
+    const fen = 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3';
+    const legalMoves = new Chess(fen)
+      .moves({ verbose: true })
+      .map((m) => `${m.from}${m.to}${m.promotion ?? ''}`);
+
+    const candidates: ParsedInfoLine[] = [
+      { depth: 6, multipv: 1, score: { type: 'cp', value: 420 }, pv: ['h5e5'] },
+      { depth: 6, multipv: 2, score: { type: 'cp', value: 40 }, pv: ['d2d3'] },
+      { depth: 6, multipv: 3, score: { type: 'cp', value: 20 }, pv: ['g1f3'] },
+      { depth: 6, multipv: 4, score: { type: 'cp', value: 10 }, pv: ['b1c3'] },
+    ];
+
+    const makeRng = (initial: number) => {
+      let seed = initial;
+      return () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+    };
+
+    const countTop = (botId: string, elo: number, seed: number) => {
+      const personality = getBotPersonality(botId);
+      const cfg = getBotSearchConfig(elo);
+      const rng = makeRng(seed);
+      let hits = 0;
+      for (let i = 0; i < 300; i++) {
+        const picked = selectStyledBotMove(fen, candidates, legalMoves, cfg, personality, rng);
+        expect(legalMoves).toContain(picked);
+        if (picked === 'h5e5') hits++;
+      }
+      return hits;
+    };
+
+    const antHits = countTop('ant', 300, 7);
+    const frogHits = countTop('frog', 500, 11);
+    const hackerHits = countTop('hacker', 1250, 13);
+    const magnusHits = countTop('magnus', 2800, 17);
+
+    expect(antHits).toBeLessThan(hackerHits);
+    expect(frogHits).toBeLessThan(hackerHits);
+    expect(hackerHits).toBeLessThanOrEqual(magnusHits);
+    expect(antHits).toBeLessThan(120);
+    expect(frogHits).toBeLessThan(160);
+  }, 25000);
+
+  it('activates anti-snowball mercy for Ant and Frog when clearly ahead', () => {
+    const legalMoves = new Chess(DEFAULT_POSITION)
+      .moves({ verbose: true })
+      .map((m) => `${m.from}${m.to}${m.promotion ?? ''}`);
+
+    const candidates: ParsedInfoLine[] = [
+      { depth: 6, multipv: 1, score: { type: 'cp', value: 850 }, pv: ['e2e4'] },
+      { depth: 6, multipv: 2, score: { type: 'cp', value: 800 }, pv: ['d2d4'] },
+      { depth: 6, multipv: 3, score: { type: 'cp', value: 760 }, pv: ['g1f3'] },
+      { depth: 6, multipv: 4, score: { type: 'cp', value: 700 }, pv: ['c2c4'] },
+    ];
+
+    const makeRng = (initial: number) => {
+      let seed = initial;
+      return () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+    };
+
+    const countNonTop = (botId: string, elo: number, seed: number) => {
+      const personality = getBotPersonality(botId);
+      const cfg = getBotSearchConfig(elo);
+      const rng = makeRng(seed);
+      let nonTop = 0;
+      for (let i = 0; i < 300; i++) {
+        const picked = selectStyledBotMove(
+          DEFAULT_POSITION,
+          candidates,
+          legalMoves,
+          cfg,
+          personality,
+          rng
+        );
+        expect(legalMoves).toContain(picked);
+        if (picked !== 'e2e4') nonTop++;
+      }
+      return nonTop;
+    };
+
+    expect(countNonTop('ant', 300, 23)).toBeGreaterThan(200);
+    expect(countNonTop('frog', 500, 29)).toBeGreaterThan(180);
+  }, 15000);
+
+  it('respects Stockfish UCI_LimitStrength weakened bestMove in uci-elo mode', () => {
+    const grandpa = getBotPersonality('grandpa');
+    const custom = getBotPersonality('custom');
+    const grandpaCfg = getBotSearchConfig(1550);
+    const customCfg = getBotSearchConfig(1500);
+
+    const candidates: ParsedInfoLine[] = [
+      { depth: 8, multipv: 1, score: { type: 'cp', value: 40 }, pv: ['e2e4'] },
+      { depth: 8, multipv: 2, score: { type: 'cp', value: 15 }, pv: ['d2d4'] },
+      { depth: 8, multipv: 3, score: { type: 'cp', value: -140 }, pv: ['a2a3'] },
+      { depth: 8, multipv: 4, score: { type: 'cp', value: -180 }, pv: ['h2h3'] },
+    ];
+    const legalMoves = ['e2e4', 'd2d4', 'a2a3', 'h2h3'];
+
+    const grandpaPicked = selectStyledBotMove(
+      DEFAULT_POSITION,
+      candidates,
+      legalMoves,
+      grandpaCfg,
+      grandpa,
+      () => 0,
+      'a2a3'
+    );
+    expect(grandpaPicked).toBe('a2a3');
+
+    const customPicked = selectStyledBotMove(
+      DEFAULT_POSITION,
+      candidates,
+      legalMoves,
+      customCfg,
+      custom,
+      () => 0,
+      'a2a3'
+    );
+    expect(customPicked).toBe('a2a3');
+  });
 });

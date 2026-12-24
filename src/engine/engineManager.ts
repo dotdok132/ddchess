@@ -182,7 +182,9 @@ export class ChessEngineManager {
         result.candidates,
         legalUciMoves,
         config,
-        personality
+        personality,
+        Math.random,
+        result.bestMove
       );
     }
 
